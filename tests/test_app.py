@@ -17,7 +17,9 @@ from leis.app.servidor import Servidor
 
 class TestApp(unittest.TestCase):
     def setUp(self):
-        pasta = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        pasta = Path(tmp.name)
         db = pasta / "leis.db"
         with closing(sqlite3.connect(db)) as con, con:
             con.executescript(config.SCHEMA.read_text(encoding="utf-8"))
@@ -239,7 +241,9 @@ class TestEventos(unittest.TestCase):
 
 class TestMemoria(unittest.TestCase):
     def setUp(self):
-        self.nota = Path(self.enterContext(tempfile.TemporaryDirectory())) / "LIA - Memória.md"
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.nota = Path(tmp.name) / "LIA - Memória.md"
 
     def test_extrai_marcadores_e_recusa_sensivel_ou_desconhecido(self):
         texto, notas = memoria.extrair(
