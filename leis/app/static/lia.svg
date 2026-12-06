@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240">
+  <title>Lia, a coruja de óculos com um livro</title>
+  <style>.owl-smile{visibility:hidden}</style>
+  <ellipse class="owl-shadow" cx="120" cy="222" rx="66" ry="9" fill="#4A2C1D" opacity=".18"/>
+  <g class="owl-body">
+    <path d="M70 173Q55 184 69 204L82 204 90 185M150 185L158 204H171Q185 184 170 173" fill="#8A5438"/>
+    <path d="M89 203q-13 0-15 11h29l4-11m43 0q13 0 15 11h-29l-4-11" fill="#C08552" stroke="#4A2C1D" stroke-width="4" stroke-linejoin="round"/>
+    <path d="M120 113c-44 0-58 37-54 63 4 26 23 34 54 34s51-8 55-34c4-26-10-63-55-63Z" fill="#70432D" stroke="#4A2C1D" stroke-width="5"/>
+    <ellipse cx="120" cy="174" rx="38" ry="34" fill="#F3E9DC"/>
+    <g class="owl-head">
+      <path d="M120 43c-17-7-32-16-53-14l3 23c-17 14-25 32-23 53 4 34 35 49 73 49s69-15 73-49c2-21-6-39-23-53l3-23c-21-2-36 7-53 14Z" fill="#633D2B" stroke="#4A2C1D" stroke-width="5" stroke-linejoin="round"/>
+      <path d="M118 45q-3-18 15-29 10-6 23-5-2 28-35 36Z" fill="#5B7F4A" stroke="#344E2A" stroke-width="4" stroke-linejoin="round"/>
+      <path d="M120 43q11-16 24-22" fill="none" stroke="#D3DEA8" stroke-width="2.5" stroke-linecap="round"/>
+      <path d="M120 74c-23-25-63-9-63 20 0 28 28 47 63 47s63-19 63-47c0-29-40-45-63-20Z" fill="#E4C6A9"/>
+      <g class="owl-eyes">
+        <circle cx="89" cy="97" r="22" fill="#FFF8EC"/>
+        <circle cx="151" cy="97" r="22" fill="#FFF8EC"/>
+        <g class="owl-pupils" fill="#352115">
+          <circle cx="92" cy="99" r="10"/><circle cx="148" cy="99" r="10"/>
+          <circle cx="95" cy="95" r="3.2" fill="#FFF8EC"/><circle cx="151" cy="95" r="3.2" fill="#FFF8EC"/>
+        </g>
+      </g>
+      <g class="owl-smile" fill="none" stroke="#492F20" stroke-width="4.5" stroke-linecap="round">
+        <path d="M79 100q10-14 20 0m42 0q10-14 20 0"/>
+      </g>
+      <g fill="none" stroke="#E0A526" stroke-width="5">
+        <circle cx="89" cy="97" r="24"/><circle cx="151" cy="97" r="24"/>
+        <path d="M113 97q7-6 14 0M63 94l-9-3m123 3 9-3" stroke-linecap="round"/>
+      </g>
+      <path class="owl-beak" d="M111 115q9-7 18 0l-7 11q-2 3-4 0Z" fill="#E0A526" stroke="#77501D" stroke-width="2"/>
+      <path d="M70 122l9 3m91-3-9 3" stroke="#BD7857" stroke-width="4" stroke-linecap="round"/>
+    </g>
+    <path d="M120 165q-17-13-44-10v38q29-1 44 13 15-14 44-13v-38q-27-3-44 10Z" fill="#FFF4E4" stroke="#4A2C1D" stroke-width="4" stroke-linejoin="round"/>
+    <path d="M120 174q-17-13-47-9v33q30-4 47 11 17-15 47-11v-33q-30-4-47 9Z" fill="#5B7F4A" stroke="#344E2A" stroke-width="4" stroke-linejoin="round"/>
+    <path d="M120 174v32m27-31v15m-8-11h16m-13 0-4 7h8l-4-7m10 0-4 7h8l-4-7" fill="none" stroke="#F3E9DC" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M69 164q-10 9-6 20 6 9 15 6 6-3 3-11-4-5-7-6m97-9q10 9 6 20-6 9-15 6-6-3-3-11 4-5 7-6" fill="#8A5438" stroke="#4A2C1D" stroke-width="4" stroke-linecap="round"/>
+  </g>
+</svg>

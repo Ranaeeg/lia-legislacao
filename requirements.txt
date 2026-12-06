@@ -1,0 +1,13 @@
+# Núcleo (busca, indexação, importação e dossiês)
+pypdf>=5.0
+python-docx>=1.1
+
+# Opcional — OCR de PDFs digitalizados (somente Windows, motor pt-BR nativo)
+pillow>=10.0; sys_platform == "win32"
+winrt-runtime; sys_platform == "win32"
+winrt-Windows.Media.Ocr; sys_platform == "win32"
+winrt-Windows.Globalization; sys_platform == "win32"
+winrt-Windows.Graphics.Imaging; sys_platform == "win32"
+winrt-Windows.Storage.Streams; sys_platform == "win32"
+winrt-Windows.Foundation; sys_platform == "win32"
+winrt-Windows.Foundation.Collections; sys_platform == "win32"

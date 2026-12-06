@@ -1,0 +1,34 @@
+name: Testes
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  testes:
+    name: ${{ matrix.os }} · Python ${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ["3.10", "3.13"]
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+      - name: Instalar dependências
+        run: pip install -r requirements.txt
+      - name: Rodar testes (sem base local nem CLIs de IA)
+        shell: bash
+        run: |
+          export LEIS_DADOS="$RUNNER_TEMP/leis-dados"
+          export LEIS_DB="$LEIS_DADOS/leis.db"
+          export LIA_MEMORIA="$RUNNER_TEMP/memoria.md"
+          mkdir -p "$LEIS_DADOS"
+          python -m unittest discover -s tests -v

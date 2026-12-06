@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <title>Di&aacute;rio Oficial - Edi&ccedil;&atilde;o 2.080 | Ano 10</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            height: 100%;
+            width: 100%;
+        }
+
+        .toptitlebar {
+            color: white;
+            font-size: 0.8rem;
+            height: 20px;
+            font-family: Poppins, sans-serif;
+            text-align: center;
+            vertical-align: bottom;
+            padding: 5px 0 3px 0;
+            background: #4a4a4a;
+        }
+
+        .toptitlebar .login-icon {
+            margin-top: -18px;
+            padding-right: 5px;
+            float: right;
+        }
+
+        /* Bloco (inline deixa sobra de alguns pixels abaixo) com altura = janela - barra de título */
+        #pdfjs-object {
+            display: block;
+            border: 0;
+        }
+    </style>
+</head>
+<body>
+
+<div class="toptitlebar">
+    <div class="title">
+        DI&Aacute;RIO OFICIAL - EDI&Ccedil;&Atilde;O 2.080 | ANO 10
+    </div>
+
+    <div class="login-icon">
+        <a href="https://validator.w3.org/check?uri=https%3A%2F%2Fdoem.org.br%2Fba%2Fbarradochoca"
+           target="_blank" style="text-decoration: none" class="link-outside-frame" title="Validador W3C">
+            <img src="https://doem.org.br/img/badge-w3c-white2.png" alt="W3C Valid" height="18">
+        </a>
+
+        &nbsp;
+
+        <a href="javascript:void(0)" style="text-decoration: none" title="Autenticidade, integridade, validade e transação eletrônica assegurada pelo ICP-Brasil, MP nº 2200-2/01.">
+            <img src="https://doem.org.br/img/icp_brasil.svg" alt="ICP Brasil" height="20">
+        </a>
+    </div>
+</div>
+
+<object data="https://doem.org.br/pdf.js/web/viewer.html?file=https%3A%2F%2Fdoem.org.br%2Fba%2Fbarradochoca%2Farquivos%2Fdownload%2F06487cb54663a4177aa3c918c02dba04%2F72b81c81f3842ad82eeb7eedde915a1a.pdf&amp;v=a8ee47a94c51&amp;eewo2ahB4fu8Aesh" id="pdfjs-object">
+    <embed src="https://doem.org.br/pdf.js/web/viewer.html?file=https%3A%2F%2Fdoem.org.br%2Fba%2Fbarradochoca%2Farquivos%2Fdownload%2F06487cb54663a4177aa3c918c02dba04%2F72b81c81f3842ad82eeb7eedde915a1a.pdf&amp;v=a8ee47a94c51&amp;eewo2ahB4fu8Aesh" id="pdfjs-embed"/>
+</object>
+
+<script>
+    (function () {
+        var addEvent = function (object, type, callback, useCapture) {
+            if (object === null || typeof object === 'undefined') return;
+
+            if (object.addEventListener) {
+                object.addEventListener(type, callback, useCapture || false);
+            } else if (object.attachEvent) {
+                object.attachEvent("on" + type, callback);
+            } else {
+                object["on" + type] = callback;
+            }
+        };
+
+        function resize_pdfjsviewer() {
+            // Desconta a barra de título: com a altura da janela inteira o fim do visualizador (última página e
+            // final da barra de rolagem) ficava escondido abaixo da janela
+            var titlebar = document.querySelector('.toptitlebar');
+            var height = window.innerHeight - (titlebar ? titlebar.offsetHeight : 0);
+
+            document.getElementById('pdfjs-object').width = window.innerWidth;
+            document.getElementById('pdfjs-object').height = Math.max(height, 0);
+        }
+
+        addEvent(window, 'resize', function (event) {
+            resize_pdfjsviewer();
+        }, false);
+
+        resize_pdfjsviewer();
+    })();
+</script>
+
+<script>
+    (function (top) {
+        var elements = document.getElementsByClassName('link-outside-frame');
+
+        var clickListener = function (e) {
+            e.preventDefault();
+
+            top.open(this.href, this.target || '_self');
+
+            return false;
+        };
+
+        for (var i = 0; i < elements.length; i++) {
+            elements[i].addEventListener('click', clickListener, false);
+        }
+    })(window.top !== window && window.top ? window.top : window)
+</script>
+</body>
+</html>

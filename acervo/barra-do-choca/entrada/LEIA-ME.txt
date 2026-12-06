@@ -1,0 +1,13 @@
+Coloque nesta pasta os arquivos PDF, HTML, DOCX ou TXT (UTF-8) das normas
+de Barra do Choça. Use um documento por norma.
+
+Na raiz do projeto, simule e confira o relatório:
+    python -m leis importar --dry-run
+
+Para gravar na pasta extra da base:
+    python -m leis importar
+
+Passe o caminho de um arquivo e --fonte-url URL para registrar o endereço
+oficial da norma. Use --saida DIR para escolher outra raiz de saída.
+Se o relatório indicar "precisa de OCR", obtenha um PDF com texto pesquisável
+ou salve o texto reconhecido em TXT e execute a importação novamente.

@@ -1,0 +1,22 @@
+# Dados e instruções pessoais (não versionar)
+CLAUDE.local.md
+AGENTS.md
+.claude/
+.codex/
+graphify-out/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Node (tools/prints)
+node_modules/
+
+# Sistema
+Thumbs.db
+desktop.ini
+
+# Saídas geradas (dossiês contêm caminhos locais)
+saidas/*
+!saidas/.gitkeep

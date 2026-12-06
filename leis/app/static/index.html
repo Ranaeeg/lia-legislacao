@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Pesquise e compare a legislação de Barra do Choça, da Bahia e federal com a Lia.">
+  <title>LIA — Legislação com Inteligência Artificial</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/app.css">
+  <script>
+    try {
+      const tema = localStorage.getItem("lia.tema");
+      if (tema === "claro" || tema === "escuro") document.documentElement.dataset.tema = tema;
+    } catch {}
+  </script>
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <svg class="sprite" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 4 4"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6v14M3 5c4-1 7 0 9 2 2-2 5-3 9-2v13c-4-1-7 0-9 2-2-2-5-3-9-2Z"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h6"/></symbol>
+    <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 15A8.5 8.5 0 0 1 9 4a8.5 8.5 0 1 0 11 11Z"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M12 19V5m-6 6 6-6 6 6"/></symbol>
+    <symbol id="i-diagonal" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v12H9l-5 3Z"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="m5 15-1 5 5-1L20 8l-4-4ZM14 6l4 4"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16m-14 0 1 13h10l1-13M9 7V4h6v3m-5 4v5m4-5v5"/></symbol>
+    <symbol id="i-scale" viewBox="0 0 24 24"><path d="M12 3v17m-6 0h12M4 7h16M4 7l-3 7h6Zm16 0-3 7h6Z"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4H4v12h4"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+    <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3v9M6.3 6.3a8 8 0 1 0 11.4 0"/></symbol>
+    <symbol id="i-stack" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5"/></symbol>
+  </svg>
+  <a class="skip" href="#pergunta">Pular para a caixa de mensagem</a>
+  <div id="layout" class="layout">
+    <aside id="historico" class="sidebar" aria-label="Histórico de conversas">
+      <div class="brand">
+        <img src="/static/favicon.svg" alt="" width="48" height="48">
+        <div><strong>LIA</strong><span>Assistente de legislação</span></div>
+        <button id="fechar-historico" class="icon-button mobile-only" type="button" aria-label="Fechar histórico"><svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg></button>
+      </div>
+      <button id="nova" class="primary new-chat" type="button"><svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg> Nova conversa</button>
+      <label class="search-field"><svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg><input id="filtrar-conversas" type="search" placeholder="Buscar conversas" aria-label="Buscar conversas"></label>
+      <section class="history-section" aria-labelledby="historico-titulo">
+        <h2 id="historico-titulo">Conversas</h2>
+        <p id="estado-historico" class="muted compact" role="status">Carregando conversas…</p>
+        <ul id="conversas" class="conversation-list"></ul>
+      </section>
+      <div class="sidebar-footer">
+        <section class="coverage" aria-labelledby="base-titulo">
+          <h2 id="base-titulo"><svg class="icon" aria-hidden="true"><use href="#i-stack"></use></svg> Base de legislação</h2>
+          <div class="coverage-total"><strong id="base-total">—</strong><span>normas na base</span></div>
+          <dl>
+            <div><dt>Federal</dt><dd id="base-federal">—</dd></div>
+            <div><dt>Estadual · Bahia</dt><dd id="base-estadual">—</dd></div>
+            <div><dt><span class="leaf-dot"></span>Barra do Choça</dt><dd id="base-barra_do_choca">—</dd></div>
+          </dl>
+        </section>
+        <button id="tema" class="theme-button" type="button" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-moon"></use></svg> <span>Tema escuro</span><span class="switch" aria-hidden="true"></span></button>
+        <button id="desligar" class="theme-button power-button" type="button" title="Encerra o servidor da LIA que roda em segundo plano"><svg class="icon" aria-hidden="true"><use href="#i-power"></use></svg> <span>Desligar LIA</span></button>
+      </div>
+    </aside>
+
+    <main class="main" aria-labelledby="titulo-chat">
+      <header class="chat-header">
+        <button id="abrir-historico" class="icon-button mobile-only" type="button" aria-label="Abrir histórico" aria-controls="historico" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="#i-menu"></use></svg></button>
+        <div class="chat-heading"><h1 id="titulo-chat">Nova conversa</h1><p><span id="ponto-status" class="status-dot"></span><span id="status-texto">Conectando…</span></p></div>
+        <div class="header-actions">
+          <label class="motor"><span>Motor</span><select id="motor" aria-label="Motor da conversa" disabled><option value="">Carregando…</option></select></label>
+          <button id="alternar-painel" class="icon-button" type="button" aria-label="Recolher painel de consulta" title="Painel de consulta" aria-controls="painel" aria-expanded="true"><svg class="icon" aria-hidden="true"><use href="#i-panel"></use></svg></button>
+        </div>
+      </header>
+      <div id="aviso" class="notice" role="alert" hidden><span id="aviso-texto"></span><button id="reconectar" type="button" class="secondary" hidden>Tentar novamente</button><button id="dispensar-aviso" class="icon-button" type="button" aria-label="Dispensar aviso"><svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg></button></div>
+
+      <div id="rolagem-chat" class="chat-scroll" tabindex="0" aria-label="Conteúdo da conversa">
+        <section id="boas-vindas" class="welcome" aria-labelledby="saudacao">
+          <div class="mascot-stage">
+            <div class="mascot ocioso" data-mascote role="img" aria-label="Lia, uma coruja de óculos segurando um livro"></div>
+          </div>
+          <div class="welcome-copy">
+            <p class="wordmark">LEGISLAÇÃO COM INTELIGÊNCIA ARTIFICIAL</p>
+            <h2 id="saudacao">Olá! Eu sou a Lia.</h2>
+            <p>Pesquise e compare leis de Barra do Choça, da Bahia e federais. Posso ajudar você a encontrar artigos e montar dossiês com as fontes.</p>
+          </div>
+          <div class="suggestions" aria-label="Sugestões de perguntas">
+            <button type="button" class="suggestion" data-pergunta="Quais leis de Barra do Choça tratam de servidores públicos?"><span class="suggestion-icon"><svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg></span><span><strong>Servidores municipais</strong><span>Quais leis de Barra do Choça tratam de servidores públicos?</span></span><svg class="icon" aria-hidden="true"><use href="#i-diagonal"></use></svg></button>
+            <button type="button" class="suggestion" data-pergunta="Gere um dossiê sobre regularização fundiária."><span class="suggestion-icon"><svg class="icon" aria-hidden="true"><use href="#i-file"></use></svg></span><span><strong>Regularização fundiária</strong><span>Gere um dossiê sobre regularização fundiária.</span></span><svg class="icon" aria-hidden="true"><use href="#i-diagonal"></use></svg></button>
+            <button type="button" class="suggestion" data-pergunta="O que a Lei Orgânica diz sobre o mandato do prefeito?"><span class="suggestion-icon"><svg class="icon" aria-hidden="true"><use href="#i-book"></use></svg></span><span><strong>Lei Orgânica</strong><span>O que a Lei Orgânica diz sobre o mandato do prefeito?</span></span><svg class="icon" aria-hidden="true"><use href="#i-diagonal"></use></svg></button>
+            <button type="button" class="suggestion" data-pergunta="Compare a licença para interesses particulares na Lei 8.112 e no Estatuto municipal."><span class="suggestion-icon"><svg class="icon" aria-hidden="true"><use href="#i-scale"></use></svg></span><span><strong>Comparação de normas</strong><span>Compare a licença para interesses particulares na Lei 8.112 e no Estatuto municipal.</span></span><svg class="icon" aria-hidden="true"><use href="#i-diagonal"></use></svg></button>
+          </div>
+        </section>
+        <section id="mensagens" class="messages" aria-label="Mensagens" hidden></section>
+      </div>
+      <div class="composer-area">
+        <div class="quick-actions" aria-label="Atalhos de mensagem">
+          <button type="button" data-modelo="Analise este caso e cite as normas aplicáveis: "><svg class="icon" aria-hidden="true"><use href="#i-scale"></use></svg> Analisar caso</button>
+          <button type="button" data-modelo="Busque leis sobre este tema e indique as fontes: "><svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg> Buscar leis</button>
+          <button type="button" data-modelo="Gere um dossiê em Word (.docx) sobre: "><svg class="icon" aria-hidden="true"><use href="#i-file"></use></svg> Gerar dossiê (Word)</button>
+          <button type="button" data-modelo="Resuma esta lei e cite os artigos principais: "><svg class="icon" aria-hidden="true"><use href="#i-book"></use></svg> Resumir lei</button>
+        </div>
+        <form id="compositor" class="composer">
+          <textarea id="pergunta" rows="1" required aria-label="Mensagem para a Lia" placeholder="Escreva sua pergunta para a Lia…"></textarea>
+          <button id="enviar" class="primary send" type="submit" aria-label="Enviar mensagem" title="Enviar mensagem" disabled><svg class="icon" aria-hidden="true"><use href="#i-arrow"></use></svg></button>
+        </form>
+        <p class="composer-help">Enter para enviar · Shift + Enter para nova linha</p>
+      </div>
+    </main>
+
+    <aside id="painel" class="research" aria-labelledby="consulta-titulo">
+      <div class="research-header"><h2 id="consulta-titulo">Painel de consulta</h2><button id="fechar-painel" class="icon-button" type="button" aria-label="Recolher painel de consulta"><svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg></button></div>
+      <div class="tabs" role="tablist" aria-label="Ferramentas de consulta">
+        <button id="tab-norma" role="tab" type="button" aria-selected="true" aria-controls="painel-norma"><svg class="icon" aria-hidden="true"><use href="#i-book"></use></svg> Norma</button>
+        <button id="tab-busca" role="tab" type="button" aria-selected="false" aria-controls="painel-busca" tabindex="-1"><svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg> Busca</button>
+        <button id="tab-arquivos" role="tab" type="button" aria-selected="false" aria-controls="painel-arquivos" tabindex="-1"><svg class="icon" aria-hidden="true"><use href="#i-file"></use></svg> Arquivos</button>
+      </div>
+      <section id="painel-norma" class="tab-content" role="tabpanel" aria-labelledby="tab-norma" tabindex="0">
+        <div id="norma-conteudo">
+          <div class="empty-panel"><span class="empty-icon"><svg class="icon" aria-hidden="true"><use href="#i-book"></use></svg></span><h3>Leia a norma original</h3><p>Abra uma citação no chat ou escolha um resultado da busca para consultar a norma e seus artigos.</p><button type="button" class="secondary" id="ir-busca"><svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg> Buscar normas</button></div>
+        </div>
+      </section>
+      <section id="painel-busca" class="tab-content" role="tabpanel" aria-labelledby="tab-busca" tabindex="0" hidden>
+        <form id="form-busca" class="tool-form">
+          <label>Termos da busca<input id="consulta" type="search" required placeholder="Ex.: licença de servidor"></label>
+          <label>Esfera<select id="esfera"><option value="">Todas</option><option value="municipal">Municipal</option><option value="estadual">Estadual</option><option value="federal">Federal</option></select></label>
+          <label class="check-field"><input id="municipio" type="checkbox"> Apenas Barra do Choça</label>
+          <label class="check-field"><input id="vigentes" type="checkbox"> Apenas vigentes</label>
+          <button type="submit" class="primary"><svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg> Buscar</button>
+        </form>
+        <p id="estado-busca" class="muted compact" role="status"></p>
+        <div id="resultados" class="result-list"></div>
+      </section>
+      <section id="painel-arquivos" class="tab-content" role="tabpanel" aria-labelledby="tab-arquivos" tabindex="0" hidden>
+        <form id="form-dossie" class="tool-form">
+          <h3>Gerar dossiê</h3>
+          <label>Tema<textarea id="tema-dossie" rows="3" required placeholder="Ex.: regularização fundiária"></textarea></label>
+          <label>Consultas complementares <span class="muted">(opcional, uma por linha)</span><textarea id="consultas-dossie" rows="2" placeholder="Ex.: Reurb"></textarea></label>
+          <label>Formato<select id="formato"><option value="docx">Word (.docx)</option><option value="md">Markdown (.md)</option><option value="ambos">Word e Markdown</option></select></label>
+          <button type="submit" class="primary"><svg class="icon" aria-hidden="true"><use href="#i-file"></use></svg> Gerar dossiê</button>
+        </form>
+        <p id="estado-dossie" class="muted compact" role="status"></p>
+        <h3 class="file-heading">Arquivos da sessão</h3>
+        <p id="sem-arquivos" class="muted compact">Os arquivos gerados aparecem aqui.</p>
+        <div id="arquivos" class="download-list"></div>
+      </section>
+    </aside>
+    <button id="fundo-gaveta" class="backdrop" type="button" tabindex="-1" aria-label="Fechar painel lateral" hidden></button>
+  </div>
+  <div id="anuncio" class="sr-only" role="status" aria-atomic="true"></div>
+  <template id="coruja">
+    <svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240">
+      <ellipse class="owl-shadow" cx="120" cy="222" rx="66" ry="9" fill="#4A2C1D" opacity=".18"/>
+      <g class="owl-body">
+        <path d="M70 173Q55 184 69 204L82 204 90 185M150 185L158 204H171Q185 184 170 173" fill="#8A5438"/>
+        <path d="M89 203q-13 0-15 11h29l4-11m43 0q13 0 15 11h-29l-4-11" fill="#C08552" stroke="#4A2C1D" stroke-width="4" stroke-linejoin="round"/>
+        <path d="M120 113c-44 0-58 37-54 63 4 26 23 34 54 34s51-8 55-34c4-26-10-63-55-63Z" fill="#70432D" stroke="#4A2C1D" stroke-width="5"/>
+        <ellipse cx="120" cy="174" rx="38" ry="34" fill="#F3E9DC"/>
+        <g class="owl-head">
+          <path d="M120 43c-17-7-32-16-53-14l3 23c-17 14-25 32-23 53 4 34 35 49 73 49s69-15 73-49c2-21-6-39-23-53l3-23c-21-2-36 7-53 14Z" fill="#633D2B" stroke="#4A2C1D" stroke-width="5" stroke-linejoin="round"/>
+          <path d="M118 45q-3-18 15-29 10-6 23-5-2 28-35 36Z" fill="#5B7F4A" stroke="#344E2A" stroke-width="4" stroke-linejoin="round"/>
+          <path d="M120 43q11-16 24-22" fill="none" stroke="#D3DEA8" stroke-width="2.5" stroke-linecap="round"/>
+          <path d="M120 74c-23-25-63-9-63 20 0 28 28 47 63 47s63-19 63-47c0-29-40-45-63-20Z" fill="#E4C6A9"/>
+          <g class="owl-eyes">
+            <circle cx="89" cy="97" r="22" fill="#FFF8EC"/>
+            <circle cx="151" cy="97" r="22" fill="#FFF8EC"/>
+            <g class="owl-pupils" fill="#352115">
+              <circle cx="92" cy="99" r="10"/><circle cx="148" cy="99" r="10"/>
+              <circle cx="95" cy="95" r="3.2" fill="#FFF8EC"/><circle cx="151" cy="95" r="3.2" fill="#FFF8EC"/>
+            </g>
+          </g>
+          <g class="owl-smile" fill="none" stroke="#492F20" stroke-width="4.5" stroke-linecap="round">
+            <path d="M79 100q10-14 20 0m42 0q10-14 20 0"/>
+          </g>
+          <g fill="none" stroke="#E0A526" stroke-width="5">
+            <circle cx="89" cy="97" r="24"/><circle cx="151" cy="97" r="24"/>
+            <path d="M113 97q7-6 14 0M63 94l-9-3m123 3 9-3" stroke-linecap="round"/>
+          </g>
+          <path class="owl-beak" d="M111 115q9-7 18 0l-7 11q-2 3-4 0Z" fill="#E0A526" stroke="#77501D" stroke-width="2"/>
+          <path d="M70 122l9 3m91-3-9 3" stroke="#BD7857" stroke-width="4" stroke-linecap="round"/>
+        </g>
+        <path d="M120 165q-17-13-44-10v38q29-1 44 13 15-14 44-13v-38q-27-3-44 10Z" fill="#FFF4E4" stroke="#4A2C1D" stroke-width="4" stroke-linejoin="round"/>
+        <path d="M120 174q-17-13-47-9v33q30-4 47 11 17-15 47-11v-33q-30-4-47 9Z" fill="#5B7F4A" stroke="#344E2A" stroke-width="4" stroke-linejoin="round"/>
+        <path d="M120 174v32m27-31v15m-8-11h16m-13 0-4 7h8l-4-7m10 0-4 7h8l-4-7" fill="none" stroke="#F3E9DC" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M69 164q-10 9-6 20 6 9 15 6 6-3 3-11-4-5-7-6m97-9q10 9 6 20-6 9-15 6-6-3-3-11 4-5 7-6" fill="#8A5438" stroke="#4A2C1D" stroke-width="4" stroke-linecap="round"/>
+      </g>
+    </svg>
+  </template>
+  <noscript><p class="noscript">Ative o JavaScript para usar a Lia.</p></noscript>
+</body>
+</html>
