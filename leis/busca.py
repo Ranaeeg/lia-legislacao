@@ -206,7 +206,29 @@ def _relevancia_artigo(linha, tier, relevancia_texto):
     secao = relevancia_texto(linha["titulo_secao"])
     if secao == _PESOS_CASCATA[0]:
         return _PESO_SECAO
-    return relevancia + _BONUS_NORMA * secao if relevancia else 0
+    if relevancia:
+        # Consultas que misturam o nome da norma e o assunto do artigo podem
+        # dividir seus termos entre o dispositivo e os metadados da norma.
+        # Só elevar quando essa união cobre mais termos do que o dispositivo.
+        termos = getattr(relevancia_texto, "termos", ())
+        if len(termos) >= 2:
+            corpo_tokens = _tokens(corpo + " " + (linha["titulo_secao"] or ""))
+            metadados_tokens = _tokens((linha["titulo"] or "") + " " + (linha["ementa"] or ""))
+            cobertura_corpo = sum(bool(list(_ocorrencias(corpo_tokens, termo))) for termo in termos)
+            cobertura_unida = sum(
+                bool(list(_ocorrencias(corpo_tokens, termo)))
+                or bool(list(_ocorrencias(metadados_tokens, termo)))
+                for termo in termos
+            )
+            cobertura_metadados = sum(
+                bool(list(_ocorrencias(metadados_tokens, termo))) for termo in termos
+            )
+            if cobertura_unida > cobertura_corpo and cobertura_metadados:
+                cobertura = (_PESOS_CASCATA[1] if cobertura_unida == len(termos)
+                             else _PESOS_CASCATA[3] * cobertura_unida / len(termos))
+                relevancia = max(relevancia, cobertura + _BONUS_NORMA * cobertura_metadados / len(termos))
+        return relevancia + _BONUS_NORMA * secao
+    return 0
 
 
 def buscar(
@@ -262,6 +284,8 @@ def _buscar_cascata(
 
     def relevancia_texto(texto):
         return _relevancia_texto(_tokens(texto), frase, literais)
+
+    relevancia_texto.termos = literais
 
     chave = "dispositivo_id" if nivel == "dispositivo" else "norma_id"
     resultados = {}

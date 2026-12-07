@@ -14,7 +14,7 @@ import shutil
 import socket
 import subprocess
 import sys
-from threading import Event, Lock, Thread
+from threading import Event, RLock, Thread
 import time
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 from urllib.request import Request, urlopen
@@ -38,6 +38,9 @@ CAMPOS_NORMA = ("id", "titulo", "esfera", "municipio", "tipo", "numero", "ano",
                 "data", "ementa", "fonte", "revogada", "situacao")
 CAMPOS_DISPOSITIVO = ("ordem", "rotulo", "artigo", "titulo_secao", "texto")
 CAMPOS_CONVERSA = ("id", "titulo", "motor", "criada_em", "atualizada_em", "mensagens")
+_MOTORES_CLI_PADRAO = ("claude", "codex", "agy")
+_MOTORES_LOCAIS_PADRAO = ("ollama", "openai_local")
+_MOTORES_ARQUIVOS_PADRAO = ("claude", "agy", "ollama", "openai_local")
 PRAZO_ENCERRAR_AGENTE = 5
 ERRO_INTERNO = "Não foi possível concluir a operação."
 NAO_ENCONTRADO = "Recurso não encontrado."
@@ -97,6 +100,20 @@ def _projecao(linha, campos):
     return {campo: linha[campo] for campo in campos}
 
 
+def _projecao_conversa(conversa):
+    dados = _projecao(conversa, CAMPOS_CONVERSA)
+    if conversa.get("modelo"):
+        dados["modelo"] = conversa["modelo"]
+    return dados
+
+
+def _pode_gerar_arquivos(motor):
+    verificador = getattr(motores, "pode_gerar_arquivos", None)
+    if verificador is not None:
+        return verificador(motor)
+    return motor in _MOTORES_ARQUIVOS_PADRAO
+
+
 def _base(con):
     totais = {linha["esfera"]: linha["total"] for linha in con.execute(
         "SELECT esfera, count(*) AS total FROM normas GROUP BY esfera"
@@ -150,8 +167,21 @@ def _opcoes_busca(dados):
 class Execucao:
     def __init__(self):
         self.cancelado = Event()
-        self.lock = Lock()
+        self.lock = RLock()
         self.processo = None
+        self.canceladores = []
+
+    def registrar_cancelamento(self, fn):
+        if fn is None:
+            return
+        with self.lock:
+            if not self.cancelado.is_set():
+                self.canceladores.append(fn)
+                return
+        try:
+            fn()
+        except Exception:
+            pass
 
     def iniciar(self, comando, db):
         with self.lock:
@@ -166,8 +196,16 @@ class Execucao:
             self.encerrar()
 
     def encerrar(self):
-        if self.processo is not None:
-            motores.matar_agente(self.processo)
+        with self.lock:
+            canceladores = list(self.canceladores)
+            self.canceladores.clear()
+            for fn in canceladores:
+                try:
+                    fn()
+                except Exception:
+                    pass
+            if self.processo is not None:
+                motores.matar_agente(self.processo)
 
 
 class Servidor(ThreadingHTTPServer):
@@ -179,7 +217,7 @@ class Servidor(ThreadingHTTPServer):
         self.conversas = Conversas(conversas)
         self.static = Path(static)
         self.saidas = Path(saidas if saidas is not None else config.SAIDAS)
-        self.lock_saidas = Lock()
+        self.lock_saidas = RLock()
         self.memoria = Path(memoria) if memoria is not None else memoria_padrao()
         self.chats = {}
         super().__init__(endereco, Requisicao)
@@ -337,10 +375,10 @@ class Requisicao(BaseHTTPRequestHandler):
     def _conversa(self, id_):
         srv = self.server
         if self.command == "GET":
-            return self._responder(200, _projecao(srv.conversas.obter(id_), CAMPOS_CONVERSA))
+            return self._responder(200, _projecao_conversa(srv.conversas.obter(id_)))
         if self.command == "PATCH":
             titulo = _campo(self._corpo(), "titulo")
-            return self._responder(200, _projecao(srv.conversas.renomear(id_, titulo), CAMPOS_CONVERSA))
+            return self._responder(200, _projecao_conversa(srv.conversas.renomear(id_, titulo)))
         if self.command == "DELETE":
             with srv.conversas.lock:
                 if id_ in srv.chats:
@@ -397,20 +435,41 @@ class Requisicao(BaseHTTPRequestHandler):
             with closing(busca.conectar(srv.db)) as con:
                 yield from motores.eventos_busca(con, conversa["mensagens"][-1]["texto"], chat.cancelado)
             return
-        comando, prompt = motores.comando_agente(motor, caminho, conversa,
-                                                 memoria.para_prompt(srv.memoria))
+        mem = memoria.para_prompt(srv.memoria)
+        modelo = conversa.get("modelo")
+        if motor in getattr(motores, "MOTORES_LOCAIS", _MOTORES_LOCAIS_PADRAO):
+            try:
+                yield from motores.eventos_local(
+                    motor, modelo, srv.db, conversa, mem, chat.cancelado,
+                    saidas=srv.saidas, lock_saidas=srv.lock_saidas,
+                    registrar_cancelamento=chat.registrar_cancelamento,
+                )
+            finally:
+                with chat.lock:
+                    chat.encerrar()
+            return
+        if modelo is not None:
+            comando, prompt = motores.comando_agente(motor, caminho, conversa, mem, modelo=modelo)
+        else:
+            comando, prompt = motores.comando_agente(motor, caminho, conversa, mem)
         processo = chat.iniciar(comando, srv.db)
         if processo is None:
             return
         try:
             try:
-                with processo.stdin as entrada:
-                    entrada.write(prompt + "\n")
+                if processo.stdin is not None:
+                    with processo.stdin as entrada:
+                        if prompt is not None:
+                            entrada.write(prompt + "\n")
             except BrokenPipeError as erro:
                 if chat.cancelado.is_set():
                     return
                 raise RuntimeError(motores.FALHA_AGENTE) from erro
-            parser = motores.eventos_claude if motor == "claude" else motores.eventos_codex
+            selecionar_parser = getattr(motores, "parser_eventos", None)
+            if selecionar_parser is not None:
+                parser = selecionar_parser(motor)
+            else:
+                parser = motores.eventos_claude if motor == "claude" else motores.eventos_codex
             for evento, valor in parser(processo.stdout):
                 if evento == "fim":
                     # Aguarda o CLI persistir a sessão antes de permitir a próxima mensagem.
@@ -435,14 +494,35 @@ class Requisicao(BaseHTTPRequestHandler):
     def _chat(self, dados):
         mensagem = _campo(dados, "mensagem")
         motor = _campo(dados, "motor", aceitar=lambda v: v in motores.NOMES)
+        modelo = _campo(dados, "modelo") if dados.get("modelo") is not None else None
         id_ = _campo(dados, "conversa_id") if dados.get("conversa_id") is not None else None
-        caminho = motores.executavel(motor) if motor != "busca" else None
+        motores_cli = getattr(motores, "MOTORES_CLI", _MOTORES_CLI_PADRAO)
+        motores_locais = getattr(motores, "MOTORES_LOCAIS", _MOTORES_LOCAIS_PADRAO)
+        caminho = None
+        erro_motor = None
+        if motor in motores_locais:
+            verificar = getattr(motores, "verificar_motor", None)
+            if verificar is None:
+                erro_motor = MOTOR_INDISPONIVEL
+            else:
+                resultado = verificar(motor)
+                if not resultado[0]:
+                    detalhe = resultado[2] if len(resultado) > 2 else None
+                    alternativo = resultado[1] if len(resultado) > 1 else None
+                    erro_motor = detalhe or alternativo or MOTOR_INDISPONIVEL
+        elif motor in motores_cli or motor != "busca":
+            caminho = motores.executavel(motor)
+            if not caminho:
+                erro_motor = MOTOR_INDISPONIVEL
         srv = self.server
         chat = Execucao()
         with srv.conversas.lock:
             if id_ in srv.chats:
                 raise ErroAPI(409, CHAT_ATIVO)
-            conversa = srv.conversas.iniciar(id_, mensagem, motor)
+            if modelo is not None:
+                conversa = srv.conversas.iniciar(id_, mensagem, motor, modelo=modelo)
+            else:
+                conversa = srv.conversas.iniciar(id_, mensagem, motor)
             id_ = conversa["id"]
             srv.chats[id_] = chat
 
@@ -451,8 +531,8 @@ class Requisicao(BaseHTTPRequestHandler):
         try:
             self._cabecalhos(200, "text/event-stream", Cache_Control="no-cache")
             self._sse("inicio", {"conversa_id": id_, "titulo": conversa["titulo"]})
-            if motor != "busca" and not caminho:
-                self._sse("erro", {"mensagem": MOTOR_INDISPONIVEL})
+            if erro_motor is not None:
+                self._sse("erro", {"mensagem": erro_motor})
                 return
             vigia.start()
             self._transmitir(chat, motor, caminho, conversa)
@@ -466,9 +546,9 @@ class Requisicao(BaseHTTPRequestHandler):
                 srv.chats.pop(id_, None)
 
     def _transmitir(self, chat, motor, caminho, conversa):
-        # Claude e a rota de dossiês escrevem na mesma pasta. O intervalo
-        # entre as duas listagens precisa pertencer a uma só resposta.
-        if motor != "claude":
+        # Motores que geram arquivos e a rota de dossiês escrevem na mesma pasta.
+        # O intervalo entre as duas listagens precisa pertencer a uma só resposta.
+        if not _pode_gerar_arquivos(motor):
             return self._emitir_eventos(chat, motor, caminho, conversa)
         while not chat.cancelado.is_set():
             if self.server.lock_saidas.acquire(timeout=0.2):
@@ -483,17 +563,20 @@ class Requisicao(BaseHTTPRequestHandler):
         try:
             memoria.registrar(self.server.memoria, notas)
             if len(conversa["mensagens"]) == 1:
-                memoria.registrar_uso(self.server.memoria, motor, conversa["titulo"])
+                modelo = conversa.get("modelo")
+                identificador = f"{motor}:{modelo}" if modelo else motor
+                memoria.registrar_uso(self.server.memoria, identificador, conversa["titulo"])
         except OSError:
             LOGGER.exception("Falha ao gravar a memória da LIA")
 
     def _emitir_eventos(self, chat, motor, caminho, conversa):
         srv = self.server
+        pode_arquivos = _pode_gerar_arquivos(motor)
         deltas, etapas = [], []
         sessao = None
         erro = motores.FALHA_AGENTE
         try:
-            antes = srv.arquivos() if motor == "claude" else set()
+            antes = srv.arquivos() if pode_arquivos else set()
             with closing(self._eventos_chat(chat, motor, caminho, conversa)) as eventos:
                 for evento, valor in eventos:
                     if chat.cancelado.is_set():
@@ -511,7 +594,7 @@ class Requisicao(BaseHTTPRequestHandler):
                         break
                     if evento == "fim":
                         texto, notas = memoria.extrair(valor or "".join(deltas))
-                        arquivos = _links(sorted(srv.arquivos() - antes)) if motor == "claude" else []
+                        arquivos = _links(sorted(srv.arquivos() - antes)) if pode_arquivos else []
                         with chat.lock:
                             if chat.cancelado.is_set():
                                 break
@@ -590,7 +673,7 @@ def _url_ativa(porta_preferida=PORTA_PADRAO):
     for porta in dict.fromkeys(portas):
         url = f"http://{HOST_PADRAO}:{porta}"
         try:
-            with urlopen(f"{url}/api/status", timeout=1.5) as resposta:
+            with urlopen(f"{url}/api/status", timeout=3.0) as resposta:
                 if json.loads(resposta.read().decode("utf-8")).get("nome") == "LIA":
                     return url
         except (OSError, ValueError):

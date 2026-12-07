@@ -57,7 +57,7 @@ class Conversas:
                 resumos.append({campo: conversa[campo] for campo in RESUMO})
             return sorted(resumos, key=lambda c: c["atualizada_em"], reverse=True)
 
-    def iniciar(self, id_, mensagem, motor):
+    def iniciar(self, id_, mensagem, motor, modelo=None):
         with self.lock:
             instante = agora()
             conversa = self.obter(id_) if id_ is not None else {
@@ -67,6 +67,11 @@ class Conversas:
                 "mensagens": [],
             }
             conversa["motor"] = motor
+            modelo_limpo = modelo.strip() if isinstance(modelo, str) else modelo
+            if modelo_limpo:
+                conversa["modelo"] = modelo_limpo
+            else:
+                conversa.pop("modelo", None)
             conversa["atualizada_em"] = instante
             conversa["mensagens"].append({"papel": "usuario", "texto": mensagem, "em": instante})
             return self._salvar(conversa)

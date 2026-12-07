@@ -15,7 +15,7 @@ Este projeto é um sistema local de pesquisa jurídica. Ao responder dúvidas ju
   O servidor roda em segundo plano (pythonw, sem console, ~26 MB, 0% CPU ocioso) e é reaproveitado se já estiver ativo.
   `--status`, `--parar` (ou botão "Desligar LIA"), `--sem-janela`, `--primeiro-plano` (depuração no terminal),
   `--iniciar-com-windows` / `--nao-iniciar-com-windows`. Estado em `~/leis-dados/lia/servidor.json`, log em `servidor.log`.
-- Código: `leis/app/` (servidor stdlib + SSE, motores claude/codex/busca), interface em `leis/app/static/`. Contrato: `SPEC-APP.md`.
+- Código: `leis/app/` (servidor stdlib + SSE, motores `claude`/`codex`/`agy`/`ollama`/`openai_local`/`busca`, cliente local em `local_llm.py`), interface em `leis/app/static/`. Contrato: `SPEC-APP.md`.
 - Conversas em `~/leis-dados/lia/conversas/`. O prompt da LIA (`motores.PROMPT_LIA`) segue o fluxo abaixo.
 - Memória opcional da LIA numa nota Markdown (ex.: Obsidian): `leis/app/memoria.py` (`python -m leis memoria mostrar`; `LIA_VAULT`/`LIA_MEMORIA`).
 

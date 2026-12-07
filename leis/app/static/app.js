@@ -5,6 +5,7 @@ const html = document.documentElement;
 const chatScroll = $("rolagem-chat");
 const question = $("pergunta");
 const motorSelect = $("motor");
+const modelSelect = $("modelo");
 const sendButton = $("enviar");
 const sidebar = $("historico");
 const main = document.querySelector("main");
@@ -25,8 +26,10 @@ const CHAT_CANCELLED = "Resposta interrompida.";
 const SERVER_OFFLINE = "Não foi possível acessar o servidor local da LIA.";
 const STATES = ["ocioso", "pensando", "falando", "feliz", "erro"];
 const FILE_PATH = /^\/api\/arquivo\/[^/]+$/u;
-const storageKeys = { theme: "lia.tema", motor: "lia.motor" };
+const MOTOR_GROUPS = { nuvem: "Nuvem", local: "Local", sem_ia: "Sem IA" };
+const storageKeys = { theme: "lia.tema", motor: "lia.motor", models: "lia.modelos" };
 
+let availableMotors = [];
 let statusAvailable = false;
 let history = [];
 let historyState = "Carregando conversas…";
@@ -78,6 +81,25 @@ function readPreference(key) {
 
 function savePreference(key, value) {
   try { localStorage.setItem(key, value); }
+  catch { /* A configuração continua ativa nesta página. */ }
+}
+
+function readModelPreferences() {
+  try {
+    const raw = localStorage.getItem(storageKeys.models);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveModelPreference(motorId, modelName) {
+  if (!motorId || !modelName) return;
+  const models = readModelPreferences();
+  models[motorId] = modelName;
+  try { localStorage.setItem(storageKeys.models, JSON.stringify(models)); }
   catch { /* A configuração continua ativa nesta página. */ }
 }
 
@@ -137,32 +159,78 @@ async function api(path, options) {
   catch { throw new Error("O servidor retornou uma resposta inesperada."); }
 }
 
+function syncModelSelect(preferredModel) {
+  const motor = availableMotors.find(item => item.id === motorSelect.value);
+  if (motor?.selecionar_modelo && Array.isArray(motor.modelos) && motor.modelos.length > 0) {
+    const validModels = motor.modelos;
+    modelSelect.replaceChildren(...validModels.map(name => new Option(name, name)));
+    const savedModel = readModelPreferences()[motor.id];
+    const chosenModel = [preferredModel, savedModel, motor.modelo_padrao]
+      .find(candidate => typeof candidate === "string" && candidate && validModels.includes(candidate)) ?? validModels[0];
+    modelSelect.hidden = false;
+    modelSelect.value = chosenModel;
+    modelSelect.title = motor.detalhe || "Escolha o modelo";
+  } else {
+    modelSelect.replaceChildren();
+    modelSelect.value = "";
+    modelSelect.hidden = true;
+    modelSelect.removeAttribute("title");
+  }
+}
+
+function buildMotorNodes(motores, hasChosen) {
+  const children = [];
+  const groups = new Map();
+  if (!hasChosen) children.push(new Option("Nenhum motor disponível", ""));
+  for (const motor of motores) {
+    const option = new Option(motor.nome + (motor.disponivel ? "" : " — indisponível"), motor.id);
+    option.disabled = !motor.disponivel;
+    if (motor.detalhe) option.title = motor.detalhe;
+    const groupLabel = MOTOR_GROUPS[motor.grupo];
+    if (groupLabel) {
+      let group = groups.get(groupLabel);
+      if (!group) {
+        group = document.createElement("optgroup");
+        group.label = groupLabel;
+        groups.set(groupLabel, group);
+        children.push(group);
+      }
+      group.append(option);
+    } else {
+      children.push(option);
+    }
+  }
+  return children;
+}
+
 async function loadStatus() {
   try {
     const { base, motores } = await api("/api/status");
+    availableMotors = Array.isArray(motores) ? motores : [];
     for (const field of BASE_FIELDS) {
       const value = base[field];
       $("base-" + field).textContent = typeof value === "number" ? numberFormat.format(value) : "—";
     }
-    const preferred = motorSelect.value || readPreference(storageKeys.motor);
-    const enabled = motores.filter(motor => motor.disponivel);
+    const previousMotor = motorSelect.value;
+    const previousModel = modelSelect.value;
+    const preferred = previousMotor || readPreference(storageKeys.motor);
+    const enabled = availableMotors.filter(motor => motor.disponivel);
     const chosen = enabled.find(motor => motor.id === preferred)
       || enabled.find(motor => motor.id === DEFAULT_MOTOR) || enabled[0];
-    const options = motores.map(motor => {
-      const option = new Option(motor.nome + (motor.disponivel ? "" : " — indisponível"), motor.id);
-      option.disabled = !motor.disponivel;
-      if (motor.detalhe) option.title = motor.detalhe;
-      return option;
-    });
-    if (!chosen) options.unshift(new Option("Nenhum motor disponível", ""));
-    motorSelect.replaceChildren(...options);
+    motorSelect.replaceChildren(...buildMotorNodes(availableMotors, Boolean(chosen)));
     motorSelect.value = chosen?.id || "";
+    syncModelSelect(previousMotor && chosen?.id === previousMotor ? previousModel : undefined);
     statusAvailable = Boolean(chosen);
     setConnection("online", "Servidor local conectado");
     if (!chosen) alertUser("Nenhum motor de conversa está disponível. Você ainda pode consultar a base.");
   } catch {
+    availableMotors = [];
     statusAvailable = false;
     motorSelect.replaceChildren(new Option("Indisponível", ""));
+    modelSelect.replaceChildren();
+    modelSelect.value = "";
+    modelSelect.hidden = true;
+    modelSelect.removeAttribute("title");
     setConnection("offline", "Servidor inacessível");
     alertUser(SERVER_OFFLINE, true);
   } finally {
@@ -482,6 +550,7 @@ function syncComposer() {
   const running = Boolean(request);
   question.readOnly = running;
   motorSelect.disabled = running || !statusAvailable;
+  modelSelect.disabled = running || !statusAvailable || modelSelect.hidden;
   $("nova").disabled = running;
   sendButton.disabled = running ? request.cancelRequested : !statusAvailable || !question.value.trim() || Boolean(loadingConversation);
   const action = running ? (request.cancelRequested ? "Parando resposta" : "Parar resposta") : "Enviar mensagem";
@@ -647,6 +716,13 @@ async function openConversation(id) {
     if (!Array.isArray(conversation?.mensagens)) throw new Error("Não foi possível ler as mensagens da conversa.");
     currentId = conversation.id;
     $("titulo-chat").textContent = conversation.titulo || UNTITLED;
+    if (typeof conversation.motor === "string") {
+      const conversationMotor = availableMotors.find(motor => motor.id === conversation.motor && motor.disponivel);
+      if (conversationMotor) {
+        motorSelect.value = conversationMotor.id;
+        syncModelSelect(conversation.modelo);
+      }
+    }
     $("mensagens").replaceChildren();
     for (const item of conversation.mensagens) {
       if (item.papel === "usuario") {
@@ -819,6 +895,7 @@ async function sendMessage(text = question.value) {
   const content = text.trim();
   if (!content || !statusAvailable || request || loadingConversation) return;
   const data = { mensagem: content, motor: motorSelect.value };
+  if (!modelSelect.hidden && modelSelect.value) data.modelo = modelSelect.value;
   if (currentId) data.conversa_id = currentId;
   displayMessages(true);
   userMessage(content);
@@ -1170,7 +1247,14 @@ $("reconectar").addEventListener("click", async () => {
   setConnection("", "Reconectando…");
   await Promise.all([loadStatus(), loadHistory()]);
 });
-motorSelect.addEventListener("change", () => savePreference(storageKeys.motor, motorSelect.value));
+motorSelect.addEventListener("change", () => {
+  savePreference(storageKeys.motor, motorSelect.value);
+  syncModelSelect();
+  syncComposer();
+});
+modelSelect.addEventListener("change", () => {
+  saveModelPreference(motorSelect.value, modelSelect.value);
+});
 question.addEventListener("input", syncComposer);
 question.addEventListener("keydown", event => {
   if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {

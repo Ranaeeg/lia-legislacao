@@ -1,4 +1,5 @@
 """Execução dos motores e tradução de JSONL em eventos da LIA."""
+from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 import json
 import os
@@ -41,8 +42,20 @@ leitura. Não execute importações, indexações ou comandos alheios à pesquis
 NOMES = {
     "claude": "Claude (análise completa)",
     "codex": "Codex (análise completa)",
+    "agy": "Antigravity (análise completa)",
+    "ollama": "Ollama (local)",
+    "openai_local": "Servidor local (LM Studio / llama.cpp)",
     "busca": "Busca direta (sem IA)",
 }
+MOTORES_CLI = ("claude", "codex", "agy")
+MOTORES_LOCAIS = ("ollama", "openai_local")
+MOTORES_COM_ARQUIVOS = ("claude", "agy", "ollama", "openai_local")
+
+
+def pode_gerar_arquivos(motor) -> bool:
+    return motor in MOTORES_COM_ARQUIVOS
+
+
 GRUPOS_BUSCA = (
     (config.MUNICIPIO_FOCO_NOME, {"esfera": "municipal", "municipio": config.MUNICIPIO_FOCO}),
     ("Bahia", {"esfera": "estadual", "uf": config.UF_FOCO}),
@@ -51,6 +64,7 @@ GRUPOS_BUSCA = (
 LIMITE_GRUPO = 5
 LIMITE_HISTORICO = 12
 MAX_CARACTERES_HISTORICO = 12000
+MAX_CMD_UTF16_AGY = 28000
 FALHA_AGENTE = "O motor encerrou sem concluir a resposta."
 ETAPA_CONSULTA = "Consultando a base de legislação…"
 SEM_OCORRENCIAS = "Nenhuma ocorrência para esta consulta."
@@ -66,6 +80,14 @@ _SEM_JANELA = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 def executavel(motor):
     caminho = shutil.which(motor)
+    if not caminho and os.name == "nt" and motor in ("agy", "ollama"):
+        local = os.environ.get("LOCALAPPDATA")
+        if local:
+            relativo = ("agy/bin/agy.exe" if motor == "agy"
+                        else "Programs/Ollama/ollama.exe")
+            candidato = Path(local) / relativo
+            if candidato.is_file():
+                return str(candidato)
     if caminho or motor != "codex" or os.name != "nt":
         return caminho
     # O desktop pode instalar o CLI standalone sem colocá-lo no PATH.
@@ -75,15 +97,91 @@ def executavel(motor):
                                         reverse=True)), None)
 
 
-def disponibilidade():
+def disponibilidade() -> list[dict]:
+    from . import local_llm
+
+    with ThreadPoolExecutor(max_workers=len(MOTORES_LOCAIS)) as pool:
+        locais = {
+            motor: pool.submit(local_llm.disponibilidade_local, motor,
+                               executavel(motor) if motor == "ollama" else None)
+            for motor in MOTORES_LOCAIS
+        }
+        info_locais = {motor: fut.result() for motor, fut in locais.items()}
+
     motores = []
     for motor, nome in NOMES.items():
-        item = {"id": motor, "nome": nome, "disponivel": True}
-        if motor != "busca":
+        item = {"id": motor, "nome": nome, "disponivel": True,
+                "grupo": "sem_ia" if motor == "busca" else
+                         "local" if motor in MOTORES_LOCAIS else "nuvem"}
+        if motor in MOTORES_LOCAIS:
+            item.update(info_locais[motor])
+        elif motor != "busca":
             item["disponivel"] = bool(executavel(motor))
             item["detalhe"] = "CLI encontrado." if item["disponivel"] else "CLI indisponível."
         motores.append(item)
     return motores
+
+
+def verificar_motor(motor) -> tuple[bool, str | None, str | None]:
+    if motor == "busca":
+        return True, None, None
+    if motor in MOTORES_CLI:
+        caminho = executavel(motor)
+        return bool(caminho), caminho, None if caminho else "CLI indisponível."
+    if motor in MOTORES_LOCAIS:
+        from . import local_llm
+        item = local_llm.disponibilidade_local(motor, executavel(motor))
+        return item["disponivel"], None, None if item["disponivel"] else item["detalhe"]
+    return False, None, "Motor desconhecido."
+
+
+def parser_eventos(motor):
+    return {"claude": eventos_claude, "codex": eventos_codex, "agy": eventos_agy}[motor]
+
+
+def eventos_agy(linhas):
+    transmitiu = False
+    etapas = set()
+    for registro in _registros(linhas):
+        evento = registro.get("event")
+        if evento == "init" and registro.get("conversation_id"):
+            yield "sessao", registro["conversation_id"]
+        elif evento == "step_update":
+            passo = registro.get("step_update") or {}
+            if passo.get("step_type") == "tool":
+                comando = (passo.get("tool_info") or {}).get("parameters", {}).get("CommandLine")
+                indice = passo.get("step_index")
+                chave = indice if indice is not None else comando
+                if comando and chave not in etapas:
+                    etapas.add(chave)
+                    yield "etapa", descrever_comando(comando)
+            elif passo.get("step_type") == "agent_response" and passo.get("text_delta"):
+                transmitiu = True
+                yield "texto", passo["text_delta"]
+        elif evento == "result":
+            resultado = registro.get("result") or {}
+            if resultado.get("status") != "SUCCESS":
+                yield "erro", str(resultado.get("error") or resultado.get("message") or FALHA_AGENTE)
+                return
+            resposta = resultado.get("response") or ""
+            if not resposta and not transmitiu and resultado.get("denied_actions"):
+                yield "erro", "O Antigravity bloqueou uma permissão necessária para consultar a base."
+                return
+            if resposta and not transmitiu:
+                yield "texto", resposta
+            yield "fim", resposta
+            return
+        elif evento == "error":
+            yield "erro", str(registro.get("message") or registro.get("error") or FALHA_AGENTE)
+            return
+
+
+def eventos_local(motor, modelo, db, conversa, memoria_texto, cancelado, *,
+                  saidas=None, lock_saidas=None, registrar_cancelamento=None):
+    from . import local_llm
+    yield from local_llm.executar_local(
+        motor, modelo, db, conversa, memoria_texto, cancelado, saidas=saidas,
+        lock_saidas=lock_saidas, registrar_cancelamento=registrar_cancelamento)
 
 
 def descrever_comando(comando):
@@ -256,11 +354,75 @@ def _tem_resume(caminho):
         return False
 
 
-def comando_agente(motor, caminho, conversa, memoria=""):
+def _unidades_utf16_cmd(comando, prompt) -> int:
+    linha = subprocess.list2cmdline([*comando, f"--print={prompt}"])
+    return len(linha.encode("utf-16-le", "surrogatepass")) // 2
+
+
+def _busca_limite_prompt(comando, limite_sup, montar) -> str:
+    lo, hi = 0, limite_sup
+    melhor = montar(0)
+    while lo < hi:
+        meio = (lo + hi + 1) // 2
+        candidato = montar(meio)
+        if _unidades_utf16_cmd(comando, candidato) <= MAX_CMD_UTF16_AGY:
+            lo = meio
+            melhor = candidato
+        else:
+            hi = meio - 1
+    return melhor
+
+
+def _montar_prompt_agy(comando, prefixo, mensagem, base_minima="") -> str:
+    mensagem = mensagem[:18000]
+    sufixo = f"\n\nUsuário: {mensagem}"
+    prefixo_cortado = prefixo[:max(0, 22000 - len(sufixo))]
+    prompt = prefixo_cortado + sufixo
+    if _unidades_utf16_cmd(comando, prompt) <= MAX_CMD_UTF16_AGY:
+        return prompt
+    min_prefixo = prefixo_cortado[:len(base_minima)]
+    if _unidades_utf16_cmd(comando, min_prefixo + sufixo) <= MAX_CMD_UTF16_AGY:
+        extra = prefixo_cortado[len(min_prefixo):]
+        return _busca_limite_prompt(
+            comando, len(extra), lambda k: min_prefixo + extra[:k] + sufixo)
+    cabecalho = min_prefixo + "\n\nUsuário: "
+    if _unidades_utf16_cmd(comando, cabecalho) <= MAX_CMD_UTF16_AGY:
+        return _busca_limite_prompt(
+            comando, len(mensagem), lambda k: cabecalho + mensagem[:k])
+    return _busca_limite_prompt(comando, len(prompt), lambda k: prompt[:k])
+
+
+def comando_agente(motor, caminho, conversa, memoria="", modelo=None) -> tuple[list[str], str | None]:
     """memoria: bloco de memoria.para_prompt(), anexado ao prompt de sistema."""
     sistema = PROMPT_LIA + memoria
     sessao = conversa.get("sessoes", {}).get(motor)
     mensagem = conversa["mensagens"][-1]["texto"]
+    if motor == "agy":
+        permissoes = {
+            "allow": ["command(*)"],
+            "deny": [f"command(python -m leis {acao})" for acao in
+                     ("importar", "indexar", "coletar-doem")] +
+                    [f"command({acao})" for acao in
+                     ("rm", "del", "rmdir", "Remove-Item", "format",
+                      "git push", "git commit", "git reset", "git checkout", "git clean")],
+        }
+        comando = [caminho, "--output-format", "stream-json", "--mode", "accept-edits",
+                   "--disable-slash-commands", "--add-dir", str(config.PROJETO),
+                   "--settings", json.dumps({"permissions": permissoes}, ensure_ascii=False)]
+        if modelo:
+            comando.extend(["--model", modelo])
+        if sessao:
+            comando.extend(["--conversation", sessao])
+            prefixo = memoria
+            base_minima = ""
+        else:
+            historico = "\n".join(f"{m['papel']}: {m['texto']}" for m in
+                                 conversa["mensagens"][-LIMITE_HISTORICO:-1])
+            prefixo = f"{sistema}\n\nHistórico:\n{historico[-MAX_CARACTERES_HISTORICO:]}"
+            base_minima = PROMPT_LIA
+        # Preserva o sistema e a mensagem mais recente sem estourar CreateProcessW (UTF-16).
+        prompt = _montar_prompt_agy(comando, prefixo, mensagem, base_minima=base_minima)
+        return [*comando, f"--print={prompt}"], None
     if motor == "claude":
         comando = [
             caminho, "-p", "--output-format", "stream-json", "--verbose",

@@ -74,7 +74,11 @@
         <button id="abrir-historico" class="icon-button mobile-only" type="button" aria-label="Abrir histórico" aria-controls="historico" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="#i-menu"></use></svg></button>
         <div class="chat-heading"><h1 id="titulo-chat">Nova conversa</h1><p><span id="ponto-status" class="status-dot"></span><span id="status-texto">Conectando…</span></p></div>
         <div class="header-actions">
-          <label class="motor"><span>Motor</span><select id="motor" aria-label="Motor da conversa" disabled><option value="">Carregando…</option></select></label>
+          <div class="motor">
+            <label for="motor">Motor</label>
+            <select id="motor" aria-label="Motor da conversa" disabled><option value="">Carregando…</option></select>
+            <select id="modelo" aria-label="Modelo local" hidden disabled></select>
+          </div>
           <button id="alternar-painel" class="icon-button" type="button" aria-label="Recolher painel de consulta" title="Painel de consulta" aria-controls="painel" aria-expanded="true"><svg class="icon" aria-hidden="true"><use href="#i-panel"></use></svg></button>
         </div>
       </header>

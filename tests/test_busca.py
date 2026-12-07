@@ -161,6 +161,31 @@ class BuscaTest(unittest.TestCase):
         resultados = self.busca.buscar(self.con, "contratação emergencial", esfera="federal")
         self.assertEqual([item["norma_id"] for item in resultados], [7, 6])
 
+    def test_nome_da_norma_com_tema_pontua_cobertura_em_metadados(self):
+        with closing(sqlite3.connect(self.db)) as escrita, escrita:
+            escrita.execute(
+                """INSERT INTO normas (
+                    id, caminho, raiz, esfera, uf, municipio, municipio_slug, tipo,
+                    tipo_slug, titulo, peso, fonte, texto, sha256, indexado_em
+                ) VALUES (9, 'resolucao.md', 'extra', 'municipal', 'BA',
+                    'Barra do Choça', 'barra-do-choca', 'Resolução',
+                    'resolucoes', 'Resolução nº 002/2022', 3.0,
+                    'https://example.test/normas/9', 'Regimento Interno', 'teste', '2026-01-01')"""
+            )
+            escrita.executemany(
+                """INSERT INTO dispositivos (norma_id, ordem, rotulo, artigo, texto)
+                   VALUES (?, 1, ?, ?, ?)""",
+                [
+                    (8, 'Art. 174', '174', 'O mandato do Prefeito é de quatro anos.'),
+                    (9, 'Art. 384', '384',
+                     'Conforme a Lei Orgânica, o mandato do Prefeito será observado.'),
+                ],
+            )
+        resultados = self.busca.buscar(
+            self.con, "lei organica mandato prefeito", municipio="barra-do-choca",
+        )
+        self.assertEqual((resultados[0]["norma_id"], resultados[0]["artigo"]), (8, "174"))
+
     def test_referencias_resolvem_tipo_esfera_e_municipio(self):
         for ref, ident in [
             (1, 1), ("1", 1), ("lei 8.666/1993", 4), ("lei nº 8666 de 1993", 4),
