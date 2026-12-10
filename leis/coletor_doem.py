@@ -26,6 +26,7 @@ from pypdf import PdfReader
 from pypdf.errors import PyPdfError
 
 from . import config
+from .processos import SEM_JANELA
 from .importar_municipal import (
     ARTIGO, CODIGO_IBGE, DATA, EPIGRAFE, MESES, SEM_ANO, SEM_NUMERO, TIPOS,
     _markdown, detectar_metadados, extrair_texto, normalizar_artigos,
@@ -561,7 +562,7 @@ class ClienteDOEM:
         processo = subprocess.run(
             ["curl.exe", "--disable", "-sS", "--max-time", str(TIMEOUT), "-A", USER_AGENT,
              "--write-out", "\n%{http_code}\n%{redirect_url}", "--", url],
-            capture_output=True, timeout=TIMEOUT + 1, check=False,
+            capture_output=True, timeout=TIMEOUT + 1, check=False, creationflags=SEM_JANELA,
         )
         if processo.returncode == 28:
             raise TimeoutError("Tempo limite do curl")

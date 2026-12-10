@@ -11,6 +11,7 @@ import subprocess
 from urllib.parse import quote
 
 from leis import busca, config
+from leis.processos import SEM_JANELA
 
 
 PROMPT_LIA = f"""Você é a LIA, assistente jurídica de Barra do Choça (BA).
@@ -75,7 +76,7 @@ _ESCOPO = {
     "estadual": "na legislação estadual da Bahia",
     "municipal": "na legislação municipal",
 }
-_SEM_JANELA = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+_SEM_JANELA = SEM_JANELA
 
 
 def executavel(motor):

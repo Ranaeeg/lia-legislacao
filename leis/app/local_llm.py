@@ -19,6 +19,7 @@ from urllib.request import Request, urlopen
 from uuid import uuid4
 
 from leis import busca, config
+from leis.processos import SEM_JANELA
 
 
 PROMPT_LIA_LOCAL = """Você é a LIA, assistente jurídica de Barra do Choça (BA).
@@ -196,7 +197,7 @@ def garantir_ollama_ativo(cancelado, url=None, executavel_ollama=None, timeout=1
         subprocess.Popen(
             [executavel_ollama, "serve"], stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0,
+            creationflags=SEM_JANELA,
             start_new_session=os.name != "nt",
             env={**os.environ, "OLLAMA_HOST": url},
         )

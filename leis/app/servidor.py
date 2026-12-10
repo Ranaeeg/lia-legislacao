@@ -21,6 +21,7 @@ from urllib.request import Request, urlopen
 import webbrowser
 
 from leis import busca, config
+from leis.processos import SEM_JANELA
 from . import memoria, motores
 from .conversas import Conversas
 
@@ -32,6 +33,11 @@ TENTATIVAS_PORTA = 10
 HOST_PADRAO = "127.0.0.1"
 HOSTS_LOCAIS = {"127.0.0.1", "localhost", "::1"}
 MAX_CORPO = 128 * 1024
+# Encerramento por ociosidade (só no servidor iniciado pelo atalho/modo padrão).
+# 3 min por padrão: o Edge minimizado atrasa timers para ~1/min, e a presença vem a cada 30 s.
+VAR_OCIOSO = "LIA_OCIOSO_MIN"
+OCIOSO_MIN_PADRAO = 3.0
+INTERVALO_VIGIA_MAX = 5.0
 FORMATOS = {"md": ("md",), "docx": ("docx",), "ambos": ("md", "docx")}
 ESFERAS = ("federal", "estadual", "municipal")
 CAMPOS_NORMA = ("id", "titulo", "esfera", "municipio", "tipo", "numero", "ano",
@@ -54,7 +60,6 @@ CAMPO_INVALIDO = "Campo inválido: {}."
 REFERENCIA_INVALIDA = "Informe id ou ref para localizar a norma."
 NORMA_AUSENTE = "Norma não encontrada."
 ARTIGO_AUSENTE = "Artigo não encontrado."
-SEM_JANELA = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 ERROS_CONEXAO = (BrokenPipeError, ConnectionResetError, ConnectionAbortedError)
 
 
@@ -212,7 +217,14 @@ class Servidor(ThreadingHTTPServer):
     allow_reuse_port = False
 
     def __init__(self, endereco, *, db=None, conversas=None, static=STATIC, saidas=None,
-                 memoria=None):
+                 memoria=None, ocioso=None, relogio=time.monotonic):
+        # ocioso: segundos sem presença/requisição até desligar sozinho; None desativa.
+        self.ocioso = ocioso
+        self.relogio = relogio
+        self.lock_atividade = RLock()
+        self.ultima_atividade = relogio()
+        self.requisicoes_ativas = 0
+        self.parado = Event()
         self.db = Path(db if db is not None else config.DB)
         self.conversas = Conversas(conversas)
         self.static = Path(static)
@@ -232,7 +244,31 @@ class Servidor(ThreadingHTTPServer):
         return {p.name for p in self.saidas.glob("*")
                 if _nome_simples(p.name) and p.is_file() and not p.is_symlink()}
 
+    def registrar_atividade(self, delta=0):
+        with self.lock_atividade:
+            self.requisicoes_ativas += delta
+            self.ultima_atividade = self.relogio()
+
+    def ocioso_ha(self):
+        """Segundos sem atividade; 0 enquanto há requisição ou chat/motor em andamento."""
+        with self.lock_atividade, self.conversas.lock:
+            if self.requisicoes_ativas or self.chats:
+                return 0.0
+            return self.relogio() - self.ultima_atividade
+
+    def vigiar_ociosidade(self, intervalo=None):
+        """Desliga (mesmo caminho de /api/desligar) após `ocioso` s sem uso. Rode numa thread."""
+        if self.ocioso is None:
+            return
+        intervalo = intervalo or min(max(self.ocioso / 6, 0.05), INTERVALO_VIGIA_MAX)
+        while not self.parado.wait(intervalo):
+            if self.ocioso_ha() >= self.ocioso:
+                LOGGER.info("LIA ociosa há %.0f s: desligando.", self.ocioso)
+                self.shutdown()
+                return
+
     def server_close(self):
+        self.parado.set()
         with self.conversas.lock:
             chats = list(self.chats.values())
         try:
@@ -306,6 +342,7 @@ class Requisicao(BaseHTTPRequestHandler):
             raise ErroAPI(403, ORIGEM_INVALIDA)
 
     def _tratar(self):
+        self.server.registrar_atividade(1)
         try:
             self._verificar_origem()
             self._rota()
@@ -318,6 +355,8 @@ class Requisicao(BaseHTTPRequestHandler):
         except Exception:
             LOGGER.exception("Falha em requisição da LIA")
             self._responder(500, {"erro": ERRO_INTERNO})
+        finally:
+            self.server.registrar_atividade(-1)
 
     do_GET = do_POST = do_PATCH = do_DELETE = _tratar
 
@@ -357,6 +396,9 @@ class Requisicao(BaseHTTPRequestHandler):
                 return self._dossie(self._corpo())
             if caminho == "/api/chat":
                 return self._chat(self._corpo())
+            if caminho == "/api/presenca":
+                # Batida da janela (30 s + sendBeacon no pagehide); a atividade já foi registrada.
+                return self._responder(200, {"ok": True})
             if caminho == "/api/desligar":
                 if self.client_address[0] not in HOSTS_LOCAIS:
                     raise ErroAPI(403, ORIGEM_INVALIDA)
@@ -686,12 +728,31 @@ def _pythonw():
     return str(candidato) if candidato.is_file() else sys.executable
 
 
-def _iniciar_em_segundo_plano(porta):
-    """Inicia o servidor sem janela, desacoplado deste processo, e espera ficar pronto."""
+def _ocioso_min_padrao():
+    """Minutos de ociosidade do modo padrão (LIA_OCIOSO_MIN; 0 desativa)."""
+    valor = os.environ.get(VAR_OCIOSO, "").strip()
+    if not valor:
+        return OCIOSO_MIN_PADRAO
+    try:
+        minutos = float(valor)
+    except ValueError as erro:
+        raise ValueError(f"{VAR_OCIOSO} deve ser um número de minutos (0 desativa).") from erro
+    if minutos < 0:
+        raise ValueError(f"{VAR_OCIOSO} deve ser um número de minutos (0 desativa).")
+    return minutos
+
+
+def _iniciar_em_segundo_plano(porta, ocioso_min=None):
+    """Inicia o servidor sem janela, desacoplado deste processo, e espera ficar pronto.
+
+    Com `ocioso_min`, o servidor desliga sozinho após esse tempo sem a janela aberta.
+    """
+    comando = [_pythonw(), "-m", "leis", "app", "--servir", "--porta", str(porta)]
+    if ocioso_min:
+        comando += ["--ocioso-min", str(ocioso_min)]
     flags = SEM_JANELA | getattr(subprocess, "DETACHED_PROCESS", 0) \
         | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-    subprocess.Popen([_pythonw(), "-m", "leis", "app", "--servir", "--porta", str(porta)],
-                     cwd=str(config.PROJETO), creationflags=flags, close_fds=True,
+    subprocess.Popen(comando, cwd=str(config.PROJETO), creationflags=flags, close_fds=True,
                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                      stderr=subprocess.DEVNULL)
     for _ in range(60):
@@ -762,7 +823,9 @@ def main(argv=None):
             fluxo.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(
         description="Abre a LIA, assistente local de legislação. Por padrão o servidor roda em "
-                    "segundo plano (sem janela) e é reaproveitado se já estiver ativo.")
+                    "segundo plano (sem janela), é reaproveitado se já estiver ativo e desliga "
+                    f"sozinho {OCIOSO_MIN_PADRAO:g} min após a janela ser fechada "
+                    f"({VAR_OCIOSO}=minutos; 0 desativa). Recomendado: abrir sob demanda pelo atalho.")
     parser.add_argument("--porta", type=int, default=PORTA_PADRAO)
     parser.add_argument("--host", default=HOST_PADRAO)
     parser.add_argument("--sem-navegador", action="store_true",
@@ -770,11 +833,15 @@ def main(argv=None):
     parser.add_argument("--primeiro-plano", action="store_true",
                         help="roda o servidor neste terminal e abre a janela")
     parser.add_argument("--sem-janela", action="store_true",
-                        help="garante o servidor em segundo plano, sem abrir a janela")
+                        help="garante o servidor em segundo plano, sem abrir a janela e sem "
+                             "desligar por ociosidade (fica ativo até --parar)")
     parser.add_argument("--servir", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--ocioso-min", type=float, default=None, help=argparse.SUPPRESS)
     parser.add_argument("--parar", action="store_true", help="desliga o servidor em segundo plano")
     parser.add_argument("--status", action="store_true", help="informa se a LIA está rodando")
-    parser.add_argument("--iniciar-com-windows", action="store_true")
+    parser.add_argument("--iniciar-com-windows", action="store_true",
+                        help="mantém o servidor ativo desde o logon, sem ociosidade (consome "
+                             "memória o tempo todo; prefira abrir sob demanda pelo atalho)")
     parser.add_argument("--nao-iniciar-com-windows", action="store_true")
     parser.add_argument("--atalho", action="store_true")
     args = parser.parse_args(argv)
@@ -799,7 +866,11 @@ def main(argv=None):
     if not 0 <= args.porta <= 65535:
         parser.error("A porta deve estar entre 0 e 65535.")
     if not (args.servir or args.sem_navegador or args.primeiro_plano):
-        url = _url_ativa(args.porta) or _iniciar_em_segundo_plano(args.porta)
+        try:
+            ocioso_min = None if args.sem_janela else _ocioso_min_padrao()
+        except ValueError as erro:
+            parser.error(str(erro))
+        url = _url_ativa(args.porta) or _iniciar_em_segundo_plano(args.porta, ocioso_min)
         if not url:
             print("Não foi possível iniciar a LIA. Veja ~/leis-dados/lia/servidor.log "
                   "ou rode `python -m leis app --primeiro-plano`.", file=sys.stderr)
@@ -814,7 +885,8 @@ def main(argv=None):
         args.sem_navegador = True
     for porta in range(args.porta, min(args.porta + TENTATIVAS_PORTA, 65536)):
         try:
-            servidor = Servidor((args.host, porta))
+            ocioso = args.ocioso_min * 60 if args.servir and args.ocioso_min else None
+            servidor = Servidor((args.host, porta), ocioso=ocioso)
             break
         except OSError as erro:
             if erro.errno != EADDRINUSE and getattr(erro, "winerror", None) != 10048:
@@ -834,6 +906,7 @@ def main(argv=None):
         print(f"LIA rodando em {url}", flush=True)
         if not args.sem_navegador:
             _abrir_navegador(url)
+        Thread(target=servidor.vigiar_ociosidade, daemon=True, name="lia-ociosidade").start()
         try:
             servidor.serve_forever()
         except KeyboardInterrupt:

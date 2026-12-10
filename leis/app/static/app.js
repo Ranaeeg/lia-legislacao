@@ -1300,3 +1300,12 @@ document.getElementById("desligar")?.addEventListener("click", async () => {
   document.body.appendChild(aviso);
   setTimeout(() => window.close(), 1500);
 });
+
+// Presença: o servidor iniciado pelo atalho desliga sozinho alguns minutos após a janela fechar.
+const PRESENCA_MS = 30000;
+function sendPresence() {
+  fetch("/api/presenca", { method: "POST" })
+    .catch(() => setConnection("offline", "Servidor inacessível"));
+}
+setInterval(sendPresence, PRESENCA_MS);
+window.addEventListener("pagehide", () => navigator.sendBeacon("/api/presenca"));

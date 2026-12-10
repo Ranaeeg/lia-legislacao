@@ -66,7 +66,7 @@ Quando uma norma não está disponível, a resposta diz claramente *"não consta
 - Citações no formato `norma://id?artigo=N` abrem a norma no painel lateral, já rolada até o artigo.
 - Histórico de conversas, renomear/excluir, geração de dossiê a partir de uma resposta.
 - Memória opcional em uma nota Markdown (ex.: Obsidian) com preferências e lições aprendidas — com filtro que recusa CPF, CNPJ, e-mails e credenciais.
-- Servidor leve em segundo plano (~26 MB, 0% de CPU ocioso), janela em modo aplicativo, atalho na Área de Trabalho e início com o Windows.
+- Servidor leve em segundo plano (~26 MB, 0% de CPU ocioso), janela em modo aplicativo, atalho na Área de Trabalho e desligamento automático ao fechar a janela.
 
 **Motor de busca**
 - SQLite **FTS5** com ranking BM25 ajustado por peso da esfera (a legislação municipal de foco aparece primeiro em empate).
@@ -123,6 +123,10 @@ python -m leis app --status   # informa se o servidor está rodando
 python -m leis app --parar    # desliga o servidor em segundo plano
 python -m leis app --atalho   # cria o atalho "LIA" na Área de Trabalho (Windows)
 ```
+
+Aberta pelo atalho (ou `python -m leis app`), a LIA **desliga sozinha ~3 min depois de a janela ser fechada**
+(nunca no meio de uma resposta; ajuste com `LIA_OCIOSO_MIN`, `0` desativa). `--sem-janela` e `--iniciar-com-windows`
+mantêm o servidor ativo até `--parar`; o recomendado é abrir sob demanda.
 
 No Windows, basta dar dois cliques em `LIA.bat`. Os motores **Claude** e **Codex** aparecem automaticamente quando os CLIs
 [`claude`](https://docs.claude.com/en/docs/claude-code) ou `codex` estão instalados; a **Busca direta** funciona sem nenhum deles.

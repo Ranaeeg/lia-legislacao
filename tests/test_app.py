@@ -272,3 +272,104 @@ class TestMemoria(unittest.TestCase):
         itens = memoria._secoes(self.nota.read_text(encoding="utf-8"))[memoria.HISTORICO]
         self.assertEqual(len(itens), memoria.MAX_HISTORICO)
         self.assertTrue(itens[-1].endswith("consulta 32"))
+
+
+class TestOciosidade(unittest.TestCase):
+    def servidor(self, **opcoes):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        pasta = Path(tmp.name)
+        servidor = Servidor(("127.0.0.1", 0), db=pasta / "leis.db", conversas=pasta / "conversas",
+                            static=pasta, saidas=pasta / "saidas", memoria=pasta / "m.md",
+                            **opcoes)
+        self.addCleanup(servidor.server_close)
+        thread = threading.Thread(target=servidor.serve_forever, daemon=True,
+                                  kwargs={"poll_interval": 0.01})
+        thread.start()
+        return servidor, thread
+
+    def post(self, servidor, caminho, cabecalhos=None):
+        with closing(HTTPConnection(*servidor.server_address, timeout=5)) as con:
+            con.request("POST", caminho, None, cabecalhos or {})
+            resposta = con.getresponse()
+            resposta.read()
+            return resposta.status
+
+    def vigiar(self, servidor):
+        vigia = threading.Thread(target=servidor.vigiar_ociosidade, args=(0.02,), daemon=True)
+        vigia.start()
+        return vigia
+
+    def test_servidor_ocioso_desliga_sozinho(self):
+        servidor, thread = self.servidor(ocioso=0.2)
+        self.vigiar(servidor)
+        thread.join(5)
+        self.assertFalse(thread.is_alive())
+
+    def test_chat_em_andamento_impede_desligamento(self):
+        servidor, thread = self.servidor(ocioso=0.1)
+        with servidor.conversas.lock:
+            servidor.chats["c1"] = object()
+        self.vigiar(servidor)
+        thread.join(0.6)
+        self.assertTrue(thread.is_alive())
+        with servidor.conversas.lock:
+            servidor.chats.clear()
+        thread.join(5)
+        self.assertFalse(thread.is_alive())
+
+    def test_presenca_reinicia_contagem_com_relogio_injetado(self):
+        agora = [0.0]
+        servidor, thread = self.servidor(ocioso=180, relogio=lambda: agora[0])
+        self.addCleanup(thread.join)
+        self.addCleanup(servidor.shutdown)
+        agora[0] = 170.0
+        self.assertEqual(servidor.ocioso_ha(), 170.0)
+        self.assertEqual(self.post(servidor, "/api/presenca"), 200)
+        agora[0] = 200.0
+        self.assertEqual(servidor.ocioso_ha(), 30.0)
+        servidor.registrar_atividade(1)
+        agora[0] = 999.0
+        self.assertEqual(servidor.ocioso_ha(), 0.0)
+
+    def test_presenca_rejeita_origem_externa_e_metodo_errado(self):
+        servidor, thread = self.servidor()
+        self.addCleanup(thread.join)
+        self.addCleanup(servidor.shutdown)
+        self.assertEqual(self.post(servidor, "/api/presenca",
+                                   {"Origin": "https://evil.example"}), 403)
+        with closing(HTTPConnection(*servidor.server_address, timeout=5)) as con:
+            con.request("GET", "/api/presenca")
+            self.assertEqual(con.getresponse().status, 404)
+
+    def test_sem_ociosidade_vigia_nao_desliga(self):
+        servidor, thread = self.servidor()
+        self.addCleanup(thread.join)
+        self.addCleanup(servidor.shutdown)
+        vigia = self.vigiar(servidor)
+        vigia.join(1)
+        self.assertFalse(vigia.is_alive())
+        self.assertTrue(thread.is_alive())
+
+
+class TestModosDeInicio(unittest.TestCase):
+    def iniciar(self, argv, ambiente=None):
+        from leis.app import servidor as modulo
+        with patch.dict("os.environ", ambiente or {}, clear=False), \
+                patch.object(modulo, "_url_ativa", return_value=None), \
+                patch.object(modulo, "_iniciar_em_segundo_plano",
+                             return_value="http://127.0.0.1:1") as iniciar, \
+                patch.object(modulo, "_abrir_navegador"), patch("builtins.print"):
+            self.assertEqual(modulo.main(argv), 0)
+        return iniciar.call_args.args
+
+    def test_atalho_padrao_ativa_ociosidade(self):
+        self.assertEqual(self.iniciar([], {"LIA_OCIOSO_MIN": ""}), (8765, 3.0))
+        self.assertEqual(self.iniciar([], {"LIA_OCIOSO_MIN": "0.5"}), (8765, 0.5))
+
+    def test_sem_janela_nao_usa_ociosidade(self):
+        self.assertEqual(self.iniciar(["--sem-janela"], {"LIA_OCIOSO_MIN": "1"}), (8765, None))
+
+    def test_ociosidade_invalida_falha_cedo(self):
+        with self.assertRaises(SystemExit), patch("sys.stderr"):
+            self.iniciar([], {"LIA_OCIOSO_MIN": "abc"})

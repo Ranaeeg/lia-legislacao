@@ -9,6 +9,13 @@ Iniciar: `python -m leis app [--porta 8765] [--host 127.0.0.1] [--sem-navegador]
 aplicativo (Edge/Chrome `--app=http://127.0.0.1:8765`; senão `webbrowser.open`). `LIA.bat` na raiz faz o mesmo.
 `python -m leis app --atalho` cria atalho "LIA" na Área de Trabalho (PowerShell WScript.Shell, ícone `leis/app/static/lia.ico`).
 
+Ciclo de vida: o modo padrão/atalho inicia `pythonw -m leis app --servir --ocioso-min N` (sem janela) e o servidor
+**desliga sozinho** (mesmo caminho de `/api/desligar`) após `LIA_OCIOSO_MIN` minutos (padrão 3; `0` desativa) sem
+presença nem requisições **e** sem chat/motor em andamento. `--primeiro-plano`, `--sem-navegador`, `--sem-janela` e
+`--iniciar-com-windows` não têm ociosidade (os dois últimos ficam ativos até `--parar`; o recomendado é abrir sob demanda).
+Toda chamada a `subprocess` no pacote passa `creationflags=leis.processos.SEM_JANELA` (CREATE_NO_WINDOW; 0 fora do
+Windows) — garantido por `tests/test_processos.py` (AST).
+
 ## Arquivos
 | Arquivo | Dono |
 |---|---|
@@ -33,6 +40,8 @@ aplicativo (Edge/Chrome `--app=http://127.0.0.1:8765`; senão `webbrowser.open`)
   - `fim` `{"texto":"resposta completa","arquivos":[{"nome","url"}]}` (arquivos de `saidas/` criados durante a resposta)
   - `erro` `{"mensagem"}`
 - `POST /api/chat/cancelar` `{"conversa_id"}` → mata o processo do agente.
+- `POST /api/presenca` (sem corpo) → `{"ok":true}`. O frontend envia a cada 30 s e via `navigator.sendBeacon` no
+  `pagehide`; qualquer requisição também conta como atividade.
 
 ## Links especiais no texto das respostas (o frontend trata)
 - `[Lei 8.112/1990, art. 91](norma://123?artigo=91)` → abre a norma id 123 no painel lateral, rolando ao artigo.
