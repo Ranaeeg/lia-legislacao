@@ -9,9 +9,9 @@
 ![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)
 ![SQLite FTS5](https://img.shields.io/badge/SQLite-FTS5-003B57?logo=sqlite&logoColor=white)
 [![Testes](https://github.com/Ranaeeg/lia-legislacao/actions/workflows/testes.yml/badge.svg)](https://github.com/Ranaeeg/lia-legislacao/actions/workflows/testes.yml)
-![Dependências](https://img.shields.io/badge/depend%C3%AAncias-2-C08552)
-![Licença](https://img.shields.io/badge/licen%C3%A7a-MIT-4A2C1D)
-![Plataforma](https://img.shields.io/badge/roda-100%25%20local-E0A526)
+![Dependências](https://img.shields.io/badge/depend%C3%AAncias-2-1E5AA8)
+![Licença](https://img.shields.io/badge/licen%C3%A7a-MIT-123A70)
+![Plataforma](https://img.shields.io/badge/roda-100%25%20local-C8962E)
 
 [Visão geral](#visão-geral) · [Telas](#telas) · [Recursos](#recursos) · [Instalação](#instalação) · [Uso](#uso) · [Arquitetura](#arquitetura) · [Fontes](#fontes-dos-dados) · [Aviso legal](#aviso-legal)
 
@@ -25,7 +25,7 @@ A **LIA** é um assistente de pesquisa jurídica que roda inteiramente no seu co
 Constituição Federal, leis federais, legislação da Bahia e o acervo municipal de **Barra do Choça (BA)** — num banco SQLite com
 busca de texto completo, e oferece:
 
-- uma **interface de chat** (a Lia, uma corujinha com paleta de café 🦉☕) que responde perguntas jurídicas citando norma, artigo e fonte oficial;
+- uma **interface de chat** no padrão visual **Kronos Assessoria** (a corujinha Lia 🦉 em paleta mármore, azul Egeu e areia dourada, com tema claro e escuro e fontes locais `.woff2` `Manrope`, `Marcellus` e `Cinzel` em `leis/app/static/fonts/`, sem CDN externa) que responde perguntas jurídicas citando norma, artigo e fonte oficial;
 - uma **linha de comando** para busca, leitura de artigos e geração de **dossiês em Word e Markdown**;
 - **coletores e importadores** que trazem leis municipais publicadas em diário oficial, inclusive PDFs digitalizados (com OCR).
 
@@ -59,7 +59,7 @@ Quando uma norma não está disponível, a resposta diz claramente *"não consta
 ## Recursos
 
 **Chat jurídico (app LIA)**
-- Três motores: **Claude** (análise completa), **Codex** (análise completa) e **Busca direta** (sem IA, sempre disponível).
+- Seis motores: **Claude**, **Codex** e **Antigravity (`agy`)** (análise completa via CLI), **Ollama (local)** e **Servidor local (LM Studio / llama.cpp)** (IA local via HTTP) e **Busca direta (sem IA)** (sempre disponível), com seleção opcional de modelo quando suportado.
 - O agente segue um fluxo fixo: busca em Barra do Choça → Bahia → federal, lê o **artigo integral** antes de citar e
   estrutura a resposta em regra geral, exceções e hierarquia/competência (CF, art. 30).
 - **Busca direta** entrega trechos por esfera **e o texto integral do dispositivo mais relevante de cada uma**,
@@ -133,8 +133,11 @@ Aberta pelo atalho (ou `python -m leis app`), a LIA **desliga sozinha ~3 min dep
 (nunca no meio de uma resposta; ajuste com `LIA_OCIOSO_MIN`, `0` desativa). `--sem-janela` e `--iniciar-com-windows`
 mantêm o servidor ativo até `--parar`; o recomendado é abrir sob demanda.
 
-No Windows, basta dar dois cliques em `LIA.bat`. Os motores **Claude** e **Codex** aparecem automaticamente quando os CLIs
-[`claude`](https://docs.claude.com/en/docs/claude-code) ou `codex` estão instalados; a **Busca direta** funciona sem nenhum deles.
+No Windows, basta dar dois cliques em `LIA.bat`. Os motores são habilitados automaticamente conforme a disponibilidade local:
+**Claude** ([`claude`](https://docs.claude.com/en/docs/claude-code)), **Codex** (`codex`) e **Antigravity (`agy`)** quando seus CLIs estão instalados;
+**Ollama (local)** (`LIA_OLLAMA_URL`, padrão `http://127.0.0.1:11434`, iniciado sob demanda quando instalado com modelos) e
+**Servidor local (LM Studio / llama.cpp)** (`LIA_OPENAI_LOCAL_URL`, padrão `http://127.0.0.1:1234/v1`); e a **Busca direta (sem IA)**, que funciona sem nenhum deles.
+Quando suportado pelo motor (como **Ollama** e **Servidor local** na interface, além do parâmetro opcional de modelo em `agy`), é possível selecionar o modelo desejado.
 
 ### Linha de comando
 
@@ -172,9 +175,12 @@ flowchart LR
     S --> CLI[CLI<br/>python -m leis]
     S --> APP[servidor LIA<br/>HTTP + SSE]
     APP --> M{motores}
-    M --> M1[Claude]
-    M --> M2[Codex]
-    M --> M3[Busca direta]
+    M --> M1["Claude"]
+    M --> M2["Codex"]
+    M --> M3["Antigravity (agy)"]
+    M --> M4["Ollama (local)"]
+    M --> M5["Servidor local (LM Studio / llama.cpp)"]
+    M --> M6["Busca direta (sem IA)"]
     APP --> UI[Interface web<br/>HTML/CSS/JS sem CDN]
 ```
 
@@ -189,10 +195,12 @@ leis/
 ├── schema.sql            # esquema do banco
 └── app/
     ├── servidor.py       # HTTP stdlib + SSE, ciclo de vida do processo
-    ├── motores.py        # Claude / Codex / Busca e o prompt da LIA
+    ├── motores.py        # Claude / Codex / Antigravity / motores locais / Busca e o prompt da LIA
+    ├── local_llm.py      # cliente HTTP para Ollama e servidor local (LM Studio / llama.cpp)
     ├── conversas.py      # persistência das conversas em JSON
     ├── memoria.py        # memória opcional em nota Markdown
-    └── static/           # interface (sem frameworks, sem CDN)
+    └── static/           # interface padrão Kronos Assessoria (sem frameworks, sem CDN)
+        └── fonts/        # Manrope, Marcellus e Cinzel locais (.woff2)
 tests/                    # 116 testes unittest com fixtures reais
 ```
 
