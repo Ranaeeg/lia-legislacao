@@ -17,6 +17,7 @@ const darkPreference = matchMedia("(prefers-color-scheme: dark)");
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const numberFormat = new Intl.NumberFormat("pt-BR");
 const dateFormat = new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC" });
+const timeFormat = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 const DEFAULT_MOTOR = "claude";
 const MUNICIPIO_FOCO = "barra-do-choca";
 const BASE_FIELDS = ["total", "federal", "estadual", "barra_do_choca"];
@@ -34,6 +35,7 @@ let statusAvailable = false;
 let history = [];
 let historyState = "Carregando conversas…";
 let currentId = null;
+let normaAtualId = null;
 let loadingConversation = null;
 let request = null;
 let normaRequest = null;
@@ -205,12 +207,14 @@ function buildMotorNodes(motores, hasChosen) {
 
 async function loadStatus() {
   try {
-    const { base, motores } = await api("/api/status");
+    const { base, motores, versao } = await api("/api/status");
     availableMotors = Array.isArray(motores) ? motores : [];
     for (const field of BASE_FIELDS) {
       const value = base[field];
       $("base-" + field).textContent = typeof value === "number" ? numberFormat.format(value) : "—";
     }
+    $("base-atualizada").textContent = "Atualização: " + (readableDate(base.atualizado_em) || "—");
+    $("versao").textContent = versao ? "LIA v" + versao : "LIA";
     const previousMotor = motorSelect.value;
     const previousModel = modelSelect.value;
     const preferred = previousMotor || readPreference(storageKeys.motor);
@@ -226,6 +230,7 @@ async function loadStatus() {
   } catch {
     availableMotors = [];
     statusAvailable = false;
+    $("base-atualizada").textContent = "Atualização: —";
     motorSelect.replaceChildren(new Option("Indisponível", ""));
     modelSelect.replaceChildren();
     modelSelect.value = "";
@@ -451,6 +456,7 @@ function startsBlock(lines, index) {
 }
 
 function renderBlocks(lines, depth = 0) {
+  if (typeof lines === "string") lines = lines.split("\n");
   if (depth > 12) return "<p>" + escapeHtml(lines.join("\n")) + "</p>";
   const blocks = [];
   let index = 0;
@@ -552,6 +558,7 @@ function syncComposer() {
   motorSelect.disabled = running || !statusAvailable;
   modelSelect.disabled = running || !statusAvailable || modelSelect.hidden;
   $("nova").disabled = running;
+  $("exportar").disabled = running || !currentId;
   sendButton.disabled = running ? request.cancelRequested : !statusAvailable || !question.value.trim() || Boolean(loadingConversation);
   const action = running ? (request.cancelRequested ? "Parando resposta" : "Parar resposta") : "Enviar mensagem";
   sendButton.setAttribute("aria-label", action);
@@ -647,6 +654,12 @@ function normalized(text) {
   return String(text ?? "").normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("pt-BR");
 }
 
+function shortDate(value) {
+  if (!value) return "";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "" : timeFormat.format(date).replace(",", "");
+}
+
 function renderHistory() {
   const search = normalized($("filtrar-conversas").value.trim());
   const visible = history.filter(item => normalized(item.titulo || UNTITLED).includes(search));
@@ -654,7 +667,9 @@ function renderHistory() {
     const title = item.titulo || UNTITLED;
     const row = node("li", item.id === currentId ? "current" : "");
     const open = button(title, "chat", "conversation-open", () => openConversation(item.id));
-    open.lastChild.replaceWith(node("span", "", title));
+    const label = node("span", "conversation-label");
+    label.append(node("span", "", title), node("small", "conversation-date", shortDate(item.atualizada_em)));
+    open.lastChild.replaceWith(label);
     open.title = title;
     if (item.id === currentId) open.setAttribute("aria-current", "true");
     const rename = button("Renomear: " + title, "edit", "icon-button", () => renameConversation(item));
@@ -1035,6 +1050,7 @@ function renderNorma(host, data, requestedArticle) {
     }
     const article = node("article", "dispositivo");
     const label = item.rotulo || (item.artigo ? "Art. " + item.artigo : "Dispositivo");
+    article.dataset.artigoKey = articleKey(item.artigo || "");
     const hasMatch = target && articleKey(item.artigo) === target;
     if (hasMatch) {
       article.classList.add("destaque");
@@ -1044,7 +1060,11 @@ function renderNorma(host, data, requestedArticle) {
         selectedLabel = label;
       }
     }
-    article.append(node("h5", "", label), node("p", "", item.texto));
+    article.append(node("h5", "", label));
+    const texto = document.createElement("div");
+    texto.className = "dispositivo-texto";
+    texto.innerHTML = renderBlocks(item.texto, 0);
+    article.append(texto);
     result.push(article);
   }
   if (!data.dispositivos.length) result.push(node("p", "muted compact", "Nenhum dispositivo disponível para esta norma."));
@@ -1070,10 +1090,16 @@ async function openNorma(id, article, trigger) {
     const data = await api("/api/norma?" + params, { signal: controller.signal });
     if (normaRequest !== controller) return;
     const target = renderNorma(host, data, article);
+    normaAtualId = String(id);
+    $("norma-ferramentas").hidden = false;
+    $("filtrar-norma").value = "";
+    $("ir-artigo").value = "";
+    filterNorma();
     if (researchOpen && selectedTab === "norma") {
       // O painel tem rolagem própria. A citação mantém a posição do chat.
+      const ferramentas = $("norma-ferramentas").offsetHeight + 12;
       panel.scrollTo({
-        top: target.getBoundingClientRect().top - panel.getBoundingClientRect().top + panel.scrollTop - 15,
+        top: target.getBoundingClientRect().top - panel.getBoundingClientRect().top + panel.scrollTop - ferramentas,
         behavior: reducedMotion.matches ? "instant" : "smooth"
       });
       if (document.activeElement === $("tab-norma")) target.focus({ preventScroll: true });
@@ -1081,6 +1107,8 @@ async function openNorma(id, article, trigger) {
     announce("Norma carregada.");
   } catch (error) {
     if (error.name === "AbortError") return;
+    normaAtualId = null;
+    $("norma-ferramentas").hidden = true;
     host.replaceChildren(node("p", "norma-warning", error.message),
       button("Tentar novamente", "book", "secondary", () => openNorma(id, article, trigger)));
     announce(error.message);
@@ -1110,6 +1138,103 @@ function searchCard(item) {
   card.addEventListener("click", () => openNorma(item.norma_id, item.artigo, card));
   return card;
 }
+
+function filterNorma() {
+  const query = normalized($("filtrar-norma").value.trim());
+  const host = $("norma-conteudo");
+  const children = Array.from(host.children);
+  let visible = 0;
+  let total = 0;
+  for (const el of children) {
+    if (!el.classList.contains("dispositivo")) continue;
+    total++;
+    const show = !query || normalized(el.textContent).includes(query);
+    el.hidden = !show;
+    if (show) visible++;
+  }
+  let seguinteVisivel = false;
+  for (let i = children.length - 1; i >= 0; i--) {
+    const el = children[i];
+    if (el.classList.contains("dispositivo")) {
+      if (!el.hidden) seguinteVisivel = true;
+    } else if (el.classList.contains("norma-section")) {
+      el.hidden = Boolean(query) && !seguinteVisivel;
+      seguinteVisivel = false;
+    }
+  }
+  const estado = $("estado-filtro");
+  if (!query || !total) {
+    estado.hidden = true;
+    return;
+  }
+  estado.hidden = false;
+  estado.textContent = visible === 0 ? "Nenhum artigo corresponde."
+    : visible === 1 ? "1 artigo corresponde."
+      : numberFormat.format(visible) + " artigos correspondem.";
+}
+
+function jumpToArticle() {
+  const raw = $("ir-artigo").value.trim();
+  if (!raw || $("norma-ferramentas").hidden) return;
+  const target = articleKey(raw);
+  const hits = Array.from(document.querySelectorAll(".dispositivo"))
+    .filter(el => !el.hidden && el.dataset.artigoKey === target);
+  const hit = hits[0];
+  if (!hit) {
+    announce("Artigo " + raw + " não encontrado nesta norma.");
+    $("estado-filtro").hidden = false;
+    $("estado-filtro").textContent = "Artigo " + raw + " não encontrado.";
+    return;
+  }
+  hit.scrollIntoView({ behavior: reducedMotion.matches ? "instant" : "smooth", block: "start" });
+  hit.classList.remove("pulso");
+  void hit.offsetWidth;
+  hit.classList.add("pulso");
+  hit.tabIndex = -1;
+  hit.focus({ preventScroll: true });
+  announce("Artigo " + (hit.querySelector("h5")?.textContent || raw) + " localizado.");
+}
+
+async function generateFicha(event) {
+  if (!normaAtualId) return;
+  const submit = event.currentTarget;
+  submit.disabled = true;
+  try {
+    const response = await api("/api/ficha", { method: "POST", data: { ref: normaAtualId, formato: "docx" } });
+    const generated = (response.arquivos || []).map(validFile).filter(Boolean);
+    registerFiles(generated);
+    if (generated.length) {
+      openResearch("arquivos", submit);
+      announce("Ficha em Word gerada e disponível na aba Arquivos.");
+    } else {
+      alertUser("O servidor não retornou a ficha para baixar.");
+    }
+  } catch (error) {
+    alertUser(error.message);
+  } finally {
+    submit.disabled = false;
+  }
+}
+
+$("filtrar-norma").addEventListener("input", filterNorma);
+$("ir-artigo").addEventListener("keydown", event => {
+  if (event.key === "Enter" && !event.isComposing) {
+    event.preventDefault();
+    jumpToArticle();
+  }
+});
+$("btn-ir-artigo").addEventListener("click", jumpToArticle);
+$("gerar-ficha").addEventListener("click", generateFicha);
+$("exportar").addEventListener("click", () => {
+  if (!currentId) return;
+  const link = document.createElement("a");
+  link.href = conversationPath(currentId) + "/exportar";
+  link.download = "";
+  document.body.append(link);
+  link.click();
+  link.remove();
+  announce("Conversa exportada em Markdown.");
+});
 
 async function searchNormas(event) {
   event.preventDefault();

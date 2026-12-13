@@ -97,3 +97,35 @@ class Conversas:
     def excluir(self, id_):
         with self.lock:
             self._caminho(id_).unlink()
+
+
+_ROTULOS = {"usuario": "Você", "lia": "Lia"}
+
+
+def exportar_md(conversa) -> str:
+    """Gera um documento Markdown com o conteúdo da conversa."""
+    linhas = [f"# {conversa['titulo']}", ""]
+    detalhes = [f"Exportada em {datetime.now().strftime('%d/%m/%Y %H:%M')}",
+                f"Criada em {_formatar_instante(conversa.get('criada_em'))}"]
+    motor = conversa.get("motor")
+    if motor:
+        detalhes.append(f"Motor: {motor}" + (f" ({conversa['modelo']})" if conversa.get("modelo") else ""))
+    linhas.append(" · ".join(detalhes))
+    for mensagem in conversa.get("mensagens", []):
+        papel = _ROTULOS.get(mensagem.get("papel"))
+        if papel is None:
+            continue
+        linhas += ["", "---", "", f"**{papel}** · {_formatar_instante(mensagem.get('em'))}", ""]
+        etapas = mensagem.get("etapas") or []
+        if etapas:
+            linhas.append("Etapas da consulta:\n" + "\n".join(f"- {etapa}" for etapa in etapas) + "\n")
+        linhas.append((mensagem.get("texto") or "").strip() or "_(mensagem vazia)_")
+    linhas += ["", "---", "", "_Conversa exportada pela LIA — Legislação com Inteligência Artificial._", ""]
+    return "\n".join(linhas)
+
+
+def _formatar_instante(valor):
+    try:
+        return datetime.fromisoformat(str(valor)).strftime("%d/%m/%Y %H:%M")
+    except (TypeError, ValueError):
+        return "—"

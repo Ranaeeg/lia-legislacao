@@ -23,10 +23,12 @@ import webbrowser
 from leis import busca, config
 from leis.processos import SEM_JANELA
 from . import memoria, motores
-from .conversas import Conversas
+from .conversas import Conversas, exportar_md
 
 
 LOGGER = logging.getLogger(__name__)
+mimetypes.add_type("font/woff2", ".woff2")
+VERSAO = "1.1.0"
 STATIC = Path(__file__).resolve().parent / "static"
 PORTA_PADRAO = 8765
 TENTATIVAS_PORTA = 10
@@ -88,11 +90,13 @@ def _nome_simples(nome):
             and all(ord(letra) >= 32 for letra in nome))
 
 
-def _arquivo(pasta, nome):
-    if not _nome_simples(nome):
+def _arquivo(pasta, nome, *, subpastas=False):
+    partes = nome.split("/") if subpastas else [nome]
+    if not partes or not all(_nome_simples(parte) for parte in partes):
         raise ErroAPI(404, NAO_ENCONTRADO)
-    caminho = (pasta / nome).resolve()
-    if caminho.parent != pasta.resolve() or not caminho.is_file():
+    raiz = pasta.resolve()
+    caminho = raiz.joinpath(*partes).resolve()
+    if (raiz not in caminho.parents if subpastas else caminho.parent != raiz) or not caminho.is_file():
         raise ErroAPI(404, NAO_ENCONTRADO)
     return caminho
 
@@ -291,14 +295,16 @@ class Requisicao(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", tipo)
         self.send_header("X-Content-Type-Options", "nosniff")
+        if "Cache_Control" not in extras:
+            extras["Cache_Control"] = "no-cache"
         if tamanho is not None:
             self.send_header("Content-Length", str(tamanho))
         for nome, valor in extras.items():
             self.send_header(nome.replace("_", "-"), valor)
         self.end_headers()
 
-    def _baixar(self, pasta, nome, anexo=False):
-        caminho = _arquivo(pasta, unquote(nome))
+    def _baixar(self, pasta, nome, anexo=False, *, subpastas=False):
+        caminho = _arquivo(pasta, unquote(nome), subpastas=subpastas)
         tipo = mimetypes.guess_type(caminho.name)[0] or "application/octet-stream"
         if tipo.startswith("text/") or tipo == "application/javascript":
             tipo += "; charset=utf-8"
@@ -367,13 +373,13 @@ class Requisicao(BaseHTTPRequestHandler):
         if self.command == "GET":
             if caminho == "/" or caminho.startswith("/static/"):
                 return self._baixar(srv.static, caminho.removeprefix("/static/") if caminho != "/"
-                                    else "index.html")
+                                    else "index.html", subpastas=True)
             if caminho.startswith("/api/arquivo/"):
                 return self._baixar(srv.saidas, caminho.removeprefix("/api/arquivo/"), anexo=True)
             if caminho == "/api/status":
                 with closing(busca.conectar(srv.db)) as con:
                     dados = _base(con)
-                return self._responder(200, {"nome": "LIA", "versao": "1.0", "base": dados,
+                return self._responder(200, {"nome": "LIA", "versao": VERSAO, "base": dados,
                                              "motores": motores.disponibilidade()})
             if caminho == "/api/norma":
                 filtros = {nome: valores[0] for nome, valores in
@@ -394,6 +400,8 @@ class Requisicao(BaseHTTPRequestHandler):
                 return self._responder(200, {"resultados": resultados})
             if caminho == "/api/dossie":
                 return self._dossie(self._corpo())
+            if caminho == "/api/ficha":
+                return self._ficha(self._corpo())
             if caminho == "/api/chat":
                 return self._chat(self._corpo())
             if caminho == "/api/presenca":
@@ -416,6 +424,10 @@ class Requisicao(BaseHTTPRequestHandler):
 
     def _conversa(self, id_):
         srv = self.server
+        if id_.endswith("/exportar"):
+            if self.command != "GET":
+                raise ErroAPI(404, NAO_ENCONTRADO)
+            return self._exportar_conversa(id_.removesuffix("/exportar"))
         if self.command == "GET":
             return self._responder(200, _projecao_conversa(srv.conversas.obter(id_)))
         if self.command == "PATCH":
@@ -449,6 +461,36 @@ class Requisicao(BaseHTTPRequestHandler):
                 for ext in FORMATOS[formato]
             ]
         self._responder(200, {"arquivos": _links(nomes)})
+
+    def _ficha(self, dados):
+        ref = _campo(dados, "ref")
+        formato = _campo(dados, "formato", aceitar=lambda v: v in FORMATOS)
+        from leis import relatorios
+        srv = self.server
+        with closing(busca.conectar(srv.db)) as con:
+            norma = busca.obter_norma(con, ref)
+            if norma is None:
+                raise ErroAPI(404, NORMA_AUSENTE)
+            ficha = relatorios.ficha_norma(con, norma["id"])
+        base = f"{date.today().isoformat()}_ficha-{relatorios._slug(ficha['titulo']) or 'norma'}"
+        exportadores = {"md": relatorios.exportar_md, "docx": relatorios.exportar_docx}
+        with srv.lock_saidas:
+            nomes = [
+                exportadores[ext](ficha, srv.saidas / f"{base}.{ext}").name
+                for ext in FORMATOS[formato]
+            ]
+        self._responder(200, {"arquivos": _links(nomes)})
+
+    def _exportar_conversa(self, id_):
+        srv = self.server
+        conversa = srv.conversas.obter(id_)
+        from leis import relatorios
+        nome = relatorios._slug(conversa["titulo"]) or "conversa"
+        corpo = exportar_md(conversa).encode("utf-8")
+        self._cabecalhos(200, "text/markdown; charset=utf-8", len(corpo),
+                         Content_Disposition=f"attachment; filename*=UTF-8''{quote(nome + '.md')}")
+        self.wfile.write(corpo)
+        return None
 
     def _sse(self, evento, dados):
         json_ = json.dumps(dados, ensure_ascii=False)

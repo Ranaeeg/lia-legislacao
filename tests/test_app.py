@@ -88,6 +88,8 @@ class TestApp(unittest.TestCase):
         self.assertEqual(eventos[-1][0], "fim")
         texto = "".join(dado["delta"] for evento, dado in eventos if evento == "texto")
         self.assertIn("norma://1?artigo=1", texto)
+        self.assertIn("Texto integral", texto)
+        self.assertIn("Mandato do prefeito.", texto)
         self.assertEqual(eventos[-1][1]["texto"], texto)
         id_ = eventos[0][1]["conversa_id"]
         caminho = f"/api/conversas/{id_}"
@@ -113,6 +115,40 @@ class TestApp(unittest.TestCase):
         status, conteudo, _ = self.requisicao("GET", dados["arquivos"][0]["url"])
         self.assertEqual(status, 200)
         self.assertIn("Mandato", conteudo)
+
+    def test_ficha_com_download_e_referencia(self):
+        for ref in ("1", "lei organica"):
+            status, dados, _ = self.requisicao("POST", "/api/ficha", {"ref": ref, "formato": "md"})
+            self.assertEqual(status, 200)
+            self.assertIn("_ficha-", dados["arquivos"][0]["nome"])
+            status, conteudo, _ = self.requisicao("GET", dados["arquivos"][0]["url"])
+            self.assertEqual(status, 200)
+            self.assertIn("Mandato do prefeito", conteudo)
+        self.assertEqual(self.requisicao("POST", "/api/ficha",
+                                         {"ref": "lei 999/2050", "formato": "md"})[0], 404)
+
+    def test_exportar_conversa_em_markdown(self):
+        self.requisicao("POST", "/api/chat", {"mensagem": "Mandato", "motor": "busca"})
+        id_ = self.requisicao("GET", "/api/conversas")[1][0]["id"]
+        with closing(HTTPConnection(*self.servidor.server_address, timeout=10)) as con:
+            con.request("GET", f"/api/conversas/{id_}/exportar")
+            resposta = con.getresponse()
+            corpo = resposta.read().decode("utf-8")
+            self.assertEqual(resposta.status, 200)
+            self.assertIn("text/markdown", resposta.getheader("Content-Type"))
+            self.assertIn("attachment", resposta.getheader("Content-Disposition"))
+        self.assertIn("**Você**", corpo)
+        self.assertIn("**Lia**", corpo)
+        self.assertIn("Mandato", corpo)
+        self.assertEqual(self.requisicao("GET", "/api/conversas/x/exportar")[0], 404)
+
+    def test_cabecalho_cache_no_cache(self):
+        with closing(HTTPConnection(*self.servidor.server_address, timeout=10)) as con:
+            for caminho in ("/api/status", "/"):
+                con.request("GET", caminho)
+                resposta = con.getresponse()
+                resposta.read()
+                self.assertEqual(resposta.getheader("Cache-Control"), "no-cache")
 
     def test_chat_entrega_arquivo_e_salva_sessao_do_motor(self):
         saidas = self.servidor.saidas

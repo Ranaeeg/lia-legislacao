@@ -38,6 +38,7 @@
     <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
     <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3v9M6.3 6.3a8 8 0 1 0 11.4 0"/></symbol>
     <symbol id="i-stack" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5"/></symbol>
+    <symbol id="i-jump" viewBox="0 0 24 24"><path d="M13 4h7v7M20 4 12 12m-7 8v-4m0 4h4m-4 0 7-7"/></symbol>
   </svg>
   <a class="skip" href="#pergunta">Pular para a caixa de mensagem</a>
   <div id="layout" class="layout">
@@ -63,9 +64,11 @@
             <div><dt>Estadual · Bahia</dt><dd id="base-estadual">—</dd></div>
             <div><dt><span class="leaf-dot"></span>Barra do Choça</dt><dd id="base-barra_do_choca">—</dd></div>
           </dl>
+          <p id="base-atualizada" class="coverage-updated">Atualização: —</p>
         </section>
         <button id="tema" class="theme-button" type="button" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-moon"></use></svg> <span>Tema escuro</span><span class="switch" aria-hidden="true"></span></button>
         <button id="desligar" class="theme-button power-button" type="button" title="Encerra o servidor da LIA que roda em segundo plano"><svg class="icon" aria-hidden="true"><use href="#i-power"></use></svg> <span>Desligar LIA</span></button>
+        <p id="versao" class="sidebar-version">LIA</p>
       </div>
     </aside>
 
@@ -79,6 +82,7 @@
             <select id="motor" aria-label="Motor da conversa" disabled><option value="">Carregando…</option></select>
             <select id="modelo" aria-label="Modelo local" hidden disabled></select>
           </div>
+          <button id="exportar" class="icon-button" type="button" aria-label="Exportar conversa em Markdown" title="Exportar conversa em Markdown" disabled><svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg></button>
           <button id="alternar-painel" class="icon-button" type="button" aria-label="Recolher painel de consulta" title="Painel de consulta" aria-controls="painel" aria-expanded="true"><svg class="icon" aria-hidden="true"><use href="#i-panel"></use></svg></button>
         </div>
       </header>
@@ -126,6 +130,15 @@
         <button id="tab-arquivos" role="tab" type="button" aria-selected="false" aria-controls="painel-arquivos" tabindex="-1"><svg class="icon" aria-hidden="true"><use href="#i-file"></use></svg> Arquivos</button>
       </div>
       <section id="painel-norma" class="tab-content" role="tabpanel" aria-labelledby="tab-norma" tabindex="0">
+        <div id="norma-ferramentas" class="norma-ferramentas" hidden>
+          <label class="search-field norma-filtrar"><svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg><input id="filtrar-norma" type="search" placeholder="Localizar nesta norma…" aria-label="Localizar nesta norma"></label>
+          <div class="norma-linha">
+            <label class="search-field norma-ir"><svg class="icon" aria-hidden="true"><use href="#i-jump"></use></svg><input id="ir-artigo" inputmode="text" placeholder="Artigo (ex.: 12)" aria-label="Ir para o artigo" autocomplete="off"></label>
+            <button id="btn-ir-artigo" class="secondary" type="button">Ir</button>
+            <button id="gerar-ficha" class="secondary" type="button" title="Gera uma ficha em Word com os dados e o sumário dos artigos"><svg class="icon" aria-hidden="true"><use href="#i-file"></use></svg> Ficha em Word</button>
+          </div>
+          <p id="estado-filtro" class="muted compact" role="status" hidden></p>
+        </div>
         <div id="norma-conteudo">
           <div class="empty-panel"><span class="empty-icon"><svg class="icon" aria-hidden="true"><use href="#i-book"></use></svg></span><h3>Leia a norma original</h3><p>Abra uma citação no chat ou escolha um resultado da busca para consultar a norma e seus artigos.</p><button type="button" class="secondary" id="ir-busca"><svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg> Buscar normas</button></div>
         </div>

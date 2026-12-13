@@ -66,6 +66,7 @@ LIMITE_GRUPO = 5
 LIMITE_HISTORICO = 12
 MAX_CARACTERES_HISTORICO = 12000
 MAX_CMD_UTF16_AGY = 28000
+MAX_ARTIGO_INTEGRAL = 2500
 FALHA_AGENTE = "O motor encerrou sem concluir a resposta."
 ETAPA_CONSULTA = "Consultando a base de legislação…"
 SEM_OCORRENCIAS = "Nenhuma ocorrência para esta consulta."
@@ -330,7 +331,8 @@ def eventos_busca(con, mensagem, cancelado):
         linhas = [f"## {nome}", ""]
         if not resultados:
             linhas.append(SEM_OCORRENCIAS)
-        for resultado in resultados:
+        integral = None
+        for indice, resultado in enumerate(resultados):
             url = f"norma://{resultado['norma_id']}"
             if artigo := resultado.get("artigo"):
                 url += f"?artigo={quote(artigo, safe='')}"
@@ -341,6 +343,19 @@ def eventos_busca(con, mensagem, cancelado):
             fonte = resultado["fonte"] or ""
             link = f" [Fonte]({fonte})" if fonte.lower().startswith(("http://", "https://")) else ""
             linhas.append(f"- [{titulo}]({url}){link}\n\n  {trecho}")
+            if indice == 0 and resultado.get("dispositivo_id") is not None:
+                integral = (resultado["dispositivo_id"], titulo)
+        if integral is not None and not cancelado.is_set():
+            dispositivo_id, titulo = integral
+            yield "etapa", f"Lendo o texto integral de {titulo}…"
+            linha = con.execute("SELECT texto FROM dispositivos WHERE id = ?",
+                                (dispositivo_id,)).fetchone()
+            if linha is not None:
+                texto = (linha["texto"] or "").strip()
+                if len(texto) > MAX_ARTIGO_INTEGRAL:
+                    texto = texto[:MAX_ARTIGO_INTEGRAL].rstrip() + "… [trecho limitado]"
+                if texto:
+                    linhas += ["", f"### Texto integral — {titulo}", "", texto]
         yield "texto", "\n".join(linhas) + "\n\n"
     yield "fim", None
 

@@ -25,14 +25,16 @@ Windows) — garantido por `tests/test_processos.py` (AST).
 
 ## API (JSON UTF-8; erros → `{"erro": "mensagem"}` com status 4xx/5xx)
 - `GET /` e `GET /static/<arquivo>` → arquivos de `leis/app/static/` (sem path traversal).
-- `GET /api/status` → `{"nome":"LIA","versao":"1.0","base":{"total":N,"federal":N,"estadual":N,"municipal":N,"barra_do_choca":N,"atualizado_em":"..."},"motores":[{"id":"claude","nome":"Claude (análise completa)","grupo":"nuvem","disponivel":true,"detalhe":"..."},{"id":"codex",...},{"id":"agy",...},{"id":"ollama","nome":"Ollama (local)","grupo":"local","disponivel":true,"selecionar_modelo":true,"modelos":[...],"modelo_padrao":"..."},{"id":"openai_local",...},{"id":"busca","nome":"Busca direta (sem IA)","grupo":"sem_ia","disponivel":true}]}`
+- `GET /api/status` → `{"nome":"LIA","versao":"1.1.0","base":{"total":N,"federal":N,"estadual":N,"municipal":N,"barra_do_choca":N,"atualizado_em":"..."},"motores":[{"id":"claude","nome":"Claude (análise completa)","grupo":"nuvem","disponivel":true,"detalhe":"..."},{"id":"codex",...},{"id":"agy",...},{"id":"ollama","nome":"Ollama (local)","grupo":"local","disponivel":true,"selecionar_modelo":true,"modelos":[...],"modelo_padrao":"..."},{"id":"openai_local",...},{"id":"busca","nome":"Busca direta (sem IA)","grupo":"sem_ia","disponivel":true}]}`
 - `POST /api/buscar` `{"consulta":str,"esfera"?:str,"municipio"?:str,"vigentes"?:bool,"nivel"?:"dispositivo"|"norma","limite"?:int}` → `{"resultados":[...]}` (campos de `leis.busca.buscar`: norma_id, titulo, esfera, municipio, tipo, numero, ano, ementa, fonte, rotulo, artigo, trecho com `[[ ]]`, pontuacao).
 - `GET /api/norma?id=N` → `{"norma":{id,titulo,esfera,municipio,tipo,numero,ano,data,ementa,fonte,revogada,situacao},"dispositivos":[{"ordem","rotulo","artigo","titulo_secao","texto"}]}`. `&artigo=X` → só aquele artigo em `dispositivos`. `GET /api/norma?ref=lei%208.112/1990` também aceito (`obter_norma`).
 - `POST /api/dossie` `{"tema":str,"consultas"?:[str],"formato":"md"|"docx"|"ambos"}` → `{"arquivos":[{"nome":"2026-12-06_tema.md","url":"/api/arquivo/2026-12-06_tema.md"}]}`.
+- `POST /api/ficha` `{"ref":str,"formato":"md"|"docx"|"ambos"}` → ficha (`relatorios.ficha_norma`) de uma norma por id ou referência (`"lei orgânica barra do choça"`, `"1"`, etc.); 404 se não constar.
 - `GET /api/arquivo/<nome>` → baixa de `saidas/` (só nomes simples, sem `/`/`..`).
 - `GET /api/conversas` → `[{"id","titulo","atualizada_em","motor"}]` (mais recente primeiro).
 - `GET /api/conversas/<id>` → `{"id","titulo","motor","modelo"?:str,"criada_em","atualizada_em","mensagens":[{"papel":"usuario"|"lia","texto","em","etapas"?:[str]}]}`.
 - `DELETE /api/conversas/<id>`; `PATCH /api/conversas/<id>` `{"titulo"}`.
+- `GET /api/conversas/<id>/exportar` → a conversa inteira em `text/markdown` como download (`Content-Disposition: attachment`), com as mensagens e as etapas.
 - `POST /api/chat` `{"conversa_id"?:str,"mensagem":str,"motor":"claude"|"codex"|"agy"|"ollama"|"openai_local"|"busca","modelo"?:str}` → **SSE** (`text/event-stream`), eventos `event: <tipo>\ndata: <json>\n\n`:
   - `inicio` `{"conversa_id","titulo"}`
   - `etapa` `{"texto":"Buscando “licença servidor” em Barra do Choça…"}` (cada uso de ferramenta do agente, legível)

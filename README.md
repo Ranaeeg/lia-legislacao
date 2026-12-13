@@ -62,9 +62,14 @@ Quando uma norma não está disponível, a resposta diz claramente *"não consta
 - Três motores: **Claude** (análise completa), **Codex** (análise completa) e **Busca direta** (sem IA, sempre disponível).
 - O agente segue um fluxo fixo: busca em Barra do Choça → Bahia → federal, lê o **artigo integral** antes de citar e
   estrutura a resposta em regra geral, exceções e hierarquia/competência (CF, art. 30).
+- **Busca direta** entrega trechos por esfera **e o texto integral do dispositivo mais relevante de cada uma**,
+  sem depender de nenhum modelo de linguagem.
 - Respostas em *streaming* (SSE), com as etapas da consulta visíveis e possibilidade de cancelar.
 - Citações no formato `norma://id?artigo=N` abrem a norma no painel lateral, já rolada até o artigo.
-- Histórico de conversas, renomear/excluir, geração de dossiê a partir de uma resposta.
+- Histórico de conversas com data/hora, renomear/excluir, geração de dossiê a partir de uma resposta e
+  **exportação da conversa inteira em Markdown** (ícone de download no cabeçalho).
+- No painel **Norma**: filtrar os artigos por termo, **ir direto ao artigo** por número, aviso de quantos
+  resultados a busca interna encontrou e **geração da ficha da norma em Word** (dados, ementa e sumário de todos os artigos).
 - Memória opcional em uma nota Markdown (ex.: Obsidian) com preferências e lições aprendidas — com filtro que recusa CPF, CNPJ, e-mails e credenciais.
 - Servidor leve em segundo plano (~26 MB, 0% de CPU ocioso), janela em modo aplicativo, atalho na Área de Trabalho e desligamento automático ao fechar a janela.
 
@@ -188,7 +193,7 @@ leis/
     ├── conversas.py      # persistência das conversas em JSON
     ├── memoria.py        # memória opcional em nota Markdown
     └── static/           # interface (sem frameworks, sem CDN)
-tests/                    # 77 testes unittest com fixtures reais
+tests/                    # 116 testes unittest com fixtures reais
 ```
 
 Decisões de projeto:
